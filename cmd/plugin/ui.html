@@ -143,9 +143,10 @@ section{margin-top:22px}
 .advanced-toggle::before{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
 .advanced-toggle[aria-expanded="true"]::before{transform:rotate(45deg)}
 .advanced-fields{padding:0 12px 12px}
-.adv-block{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:8px}
-.adv-block:first-of-type{border-top:0;margin-top:0}
-.adv-block h5{margin:0 0 6px;font-size:13.5px;color:#36453d}
+/* Do not rename to .adv-block: AdGuard hides that class as an ad block. */
+.settings-block{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:8px}
+.settings-block:first-of-type{border-top:0;margin-top:0}
+.settings-block h5{margin:0 0 6px;font-size:13.5px;color:#36453d}
 .radio-list{display:flex;flex-direction:column;gap:6px}
 .radio-opt{display:flex;gap:8px;align-items:flex-start;background:#fff;border:1px solid var(--line-soft);border-radius:8px;padding:7px 9px;font-weight:400;font-size:13px}
 .radio-opt input{margin-top:3px}
@@ -3454,8 +3455,8 @@ function buildClassifiersSection() {
 <script>
 'use strict';
 /* ===================== 高级设置 ===================== */
-function advBlock(title) {
-  const b = node('div', '', 'adv-block');
+function advancedBlock(title) {
+  const b = node('div', '', 'settings-block');
   if (title) b.appendChild(node('h5', title));
   return b;
 }
@@ -3521,7 +3522,7 @@ function buildRoutingSection() {
   return block;
 }
 function buildManualPickBlock() {
-  const block = advBlock('手动选择的成员（pick）');
+  const block = advancedBlock('手动选择的成员（pick）');
   const row = node('div', '', 'target-row');
   row.appendChild(node('span', '手动目标', 'target-label'));
   const explicit = typeof ed.draft.pick === 'string' && ed.draft.pick.trim() ? ed.draft.pick.trim() : '';
@@ -3547,7 +3548,7 @@ function buildManualPickBlock() {
 function buildPreservedFieldsBlock() {
   const passive = GROUP_PASSIVE_FIELDS.filter((k) => ed.draft[k] !== undefined && !(Array.isArray(ed.draft[k]) && !ed.draft[k].length));
   if (!passive.length) return node('div', '');
-  const block = advBlock('本轮界面不开放的已有字段（原样保留）');
+  const block = advancedBlock('本轮界面不开放的已有字段（原样保留）');
   for (const k of passive) {
     block.appendChild(node('div', k + '：' + safeStr(JSON.stringify(ed.draft[k]), 240), 'known-chip'));
   }
@@ -3555,7 +3556,7 @@ function buildPreservedFieldsBlock() {
   return block;
 }
 function buildEffortBlock() {
-  const block = advBlock('推理（effort / effortMaps / groupEfforts）');
+  const block = advancedBlock('推理（effort / effortMaps / groupEfforts）');
   const row = node('div', '', 'cond-row');
   row.appendChild(node('span', '自动推理等级', 'cond-inline-label'));
   const sel = node('select', '', '', { dataset: { path: 'effort', focusKey: 'ed-effort-select' }, id: 'ed-effort-select' });
@@ -3715,7 +3716,7 @@ function buildEffortBlock() {
 }
 function rDisplaySimple(ref) { return ref; }
 function buildPromptBlock() {
-  const block = advBlock('分类器自定义提示词');
+  const block = advancedBlock('分类器自定义提示词');
   const ta = node('textarea', '', '', { id: 'ed-classify-prompt', placeholder: '留空使用默认提示词', dataset: { path: 'classifyPrompt', focusKey: 'ed-classify-prompt' }, 'aria-label': '分类器自定义提示词' });
   ta.value = typeof ed.draft.classifyPrompt === 'string' ? ed.draft.classifyPrompt : '';
   ta.addEventListener('input', () => {
@@ -4361,7 +4362,7 @@ function renderPreviewStateInto(resultEl, state) {
 /* ===================== 编辑器内预览面板 ===================== */
 function buildPreviewBlock() {
   const pv = ed.preview;
-  const block = advBlock('路由预览与模拟');
+  const block = advancedBlock('路由预览与模拟');
   const box = node('div', '', 'pv-box', { dataset: { previewBox: '1' } });
   box.appendChild(node('div', '预览随当前编辑内容更新。“用分类器测试”会发送样本给配置的分类器，可能产生用量。', 'pv-notice'));
   const bar = node('div', '', 'pv-toolbar');

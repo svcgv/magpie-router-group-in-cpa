@@ -427,6 +427,12 @@ func TestEventsAndGalleryKeepLegacyContract(t *testing.T) {
 	if csp := uiRes.Headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") {
 		t.Fatalf("ui Content-Security-Policy = %q, want same-origin iframe embedding", csp)
 	}
+	// AdGuard's generic cosmetic filters hide .adv-block with !important, which
+	// makes the advanced-settings panel render with no visible content.
+	uiBody := string(uiRes.Body)
+	if strings.Contains(uiBody, ".adv-block{") || strings.Contains(uiBody, "'adv-block'") {
+		t.Fatal("management UI uses .adv-block, which is hidden by browser ad blockers")
+	}
 
 	routes := managementRoutes()
 	if len(routes) != 7 {
