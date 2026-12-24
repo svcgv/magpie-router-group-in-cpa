@@ -233,6 +233,7 @@ func prepareExecution(host hostCaller, snap *runtimeSnapshot, req execRequest) (
 	cancel := cancelCheck(host, req.HostCallbackID)
 	budget := newClassifyBudget(defaultClassifyBudget)
 	cr := newClassifyRuntime(host, req, snap.engine, pf, cat, snap.intent, cancel, budget)
+	cr.usage = snap.usage
 	cr.rootRef = req.Model
 	ex := &planExecution{
 		host: host, snap: snap, req: req, facts: pf, catalog: cat, classifier: cr,
@@ -250,7 +251,7 @@ func prepareExecution(host hostCaller, snap *runtimeSnapshot, req execRequest) (
 			return nil, err
 		}
 		if lease.binding != nil {
-			cand, found := validateStrictTarget(snap.engine, req.Model, *lease.binding, pf.Facts, cat)
+			cand, found := validateStrictTarget(snap.engine, req.Model, *lease.binding, pf.Facts, cat, snap.usage.Lookup)
 			if !found {
 				return nil, errStrictTargetUnavailable
 			}
@@ -260,7 +261,7 @@ func prepareExecution(host hostCaller, snap *runtimeSnapshot, req execRequest) (
 			return ex, nil
 		}
 		plan, err := snap.engine.Plan(req.Model, router.PlanOptions{
-			Facts: pf.Facts, Catalog: cat, Decide: cr.decide, Live: true, Purpose: router.PurposeSend,
+			Facts: pf.Facts, Catalog: cat, Decide: cr.decide, Usage: snap.usage.Lookup, Live: true, Purpose: router.PurposeSend,
 		})
 		if err != nil {
 			lease.release()
@@ -301,7 +302,7 @@ func prepareExecution(host hostCaller, snap *runtimeSnapshot, req execRequest) (
 		}
 	}
 	plan, err := snap.engine.Plan(req.Model, router.PlanOptions{
-		Facts: pf.Facts, Catalog: cat, Decide: cr.decide, Live: true, Purpose: router.PurposeSend, Hold: hold,
+		Facts: pf.Facts, Catalog: cat, Decide: cr.decide, Usage: snap.usage.Lookup, Live: true, Purpose: router.PurposeSend, Hold: hold,
 	})
 	if err != nil {
 		return nil, stablePlanError(err)
@@ -346,6 +347,20 @@ func (ex *planExecution) next() (router.Candidate, bool, error) {
 	}
 }
 
+// beginFlight reserves an estimate of the request's tokens until the upstream
+// attempt finishes. It is used only for pause-amount concurrency checks; the
+// authoritative count comes later from CPA's usage callback.
+func (ex *planExecution) beginFlight(c router.Candidate) func() {
+	if ex == nil || ex.snap == nil || ex.snap.usage == nil {
+		return func() {}
+	}
+	body := ex.req.OriginalRequest
+	if len(body) == 0 {
+		body = ex.req.Payload
+	}
+	return ex.snap.usage.BeginFlight(c.Provider, c.Model, int64((len(body)+3)/4))
+}
+
 func (ex *planExecution) releasePending() {
 	if ex.strictLeader != nil {
 		ex.strictLeader.release()
@@ -378,7 +393,7 @@ func (ex *planExecution) strictCommitAllowed(c router.Candidate) bool {
 		return true
 	}
 	target := candidateStrictTarget(c)
-	_, ok := validateStrictTarget(cur.engine, ex.rootRef, target, ex.facts.Facts, ex.catalog)
+	_, ok := validateStrictTarget(cur.engine, ex.rootRef, target, ex.facts.Facts, ex.catalog, ex.snap.usage.Lookup)
 	return ok
 }
 
@@ -490,7 +505,9 @@ func executeNonStream(host hostCaller, snap *runtimeSnapshot, req execRequest) (
 			return pluginapi.ExecutorResponse{}, e
 		}
 		var out pluginapi.HostModelExecutionResponse
+		release := ex.beginFlight(c)
 		callErr := host.Do(pluginabi.MethodHostModelExecute, hostReq, &out, false)
+		release()
 		if callErr != nil {
 			if ex.cancel() || isCanceledErr(callErr) {
 				ex.releasePending()
@@ -642,6 +659,8 @@ func (ex *planExecution) streamAttempt(c router.Candidate) streamOutcome {
 	if ex.cancel() {
 		return streamOutcome{err: errCanceled}
 	}
+	release := ex.beginFlight(c)
+	defer release()
 	var out pluginapi.HostModelStreamResponse
 	callErr := ex.host.Do(pluginabi.MethodHostModelExecuteStream, hostReq, &out, false)
 	if callErr != nil {

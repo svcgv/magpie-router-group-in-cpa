@@ -226,6 +226,10 @@ dialog.picker-dialog{max-width:720px}
 .compare-col pre{margin:0;background:#f7f9f8;border:1px solid var(--line-soft);border-radius:8px;padding:8px;font-size:11.5px;line-height:1.45;overflow:auto;max-height:300px;white-space:pre-wrap;word-break:break-word}
 .draft-model-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
 .draft-model-btn .ref{color:var(--muted)}
+.draft-examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.draft-example{font-size:12px;padding:4px 8px;border:1px solid var(--line-soft);border-radius:999px;background:var(--bg-soft);color:#43584c;cursor:pointer}
+.draft-example:hover{border-color:var(--green);color:var(--green)}
+.draft-example:disabled{opacity:.55;cursor:not-allowed}
 .counter{font-size:12px;color:var(--muted);text-align:right}
 @media(max-width:720px){
   .header-inner,main{padding-left:14px;padding-right:14px}
@@ -252,14 +256,14 @@ dialog.picker-dialog{max-width:720px}
       <div class="brand">✳ <span>magpie</span> / 路由组</div>
       <div class="actions" id="top-actions">
         <button type="button" id="events">最近路由</button>
-        <button type="button" id="smart">模型起草（试用）</button>
+        <button type="button" id="smart">智能创建（试用）</button>
         <button type="button" id="market">路由组市场</button>
         <button type="button" id="import">导入</button>
         <button type="button" id="refresh">刷新</button>
         <button type="button" id="create" class="primary">＋ 新建路由组</button>
       </div>
     </div>
-    <div class="usage-note" id="draft-usage-inline">“模型起草（试用）”会把需求和可选模型摘要发送给所选模型或组中的实际模型，可能产生模型用量与费用；生成结果只作为未保存草稿。</div>
+    <div class="usage-note" id="draft-usage-inline">“智能创建 / 智能修改（试用）”会把需求、当前路由组内容（智能修改时）和可选模型摘要发送给所选模型或组中的实际模型，可能产生模型用量与费用；生成结果只作为未保存草稿。</div>
   </div>
 </header>
 <main>
@@ -308,20 +312,21 @@ dialog.picker-dialog{max-width:720px}
 <dialog id="draft-dialog" aria-labelledby="draft-title">
   <div class="dlg-body">
     <div class="dlg-head">
-      <h2 id="draft-title">模型起草（试用）</h2>
-      <button type="button" id="draft-close" class="ghost icon" aria-label="关闭模型起草">✕</button>
+      <h2 id="draft-title">智能创建（试用）</h2>
+      <button type="button" id="draft-close" class="ghost icon" aria-label="关闭智能草稿">✕</button>
     </div>
-    <p>描述你的路由需求，由所选模型或路由组生成一个<strong>未保存</strong>的路由组草稿；草稿进入新建编辑器，需要你审阅并保存。</p>
-    <div class="notice warn">会将需求和可选模型摘要发送给所选模型或组中的实际模型，可能产生模型用量与费用；生成请求不会自动重试，也不会自动保存。</div>
+    <p id="draft-desc">描述你的路由需求，由所选模型或路由组生成一个未保存的路由组草稿；草稿进入新建编辑器，需要你审阅并保存。</p>
+    <div class="notice warn">会将需求、当前路由组内容（智能修改时）和可选模型摘要发送给所选模型或组中的实际模型，可能产生模型用量与费用；生成结果不会自动保存。</div>
     <div class="field">
       <label for="draft-model-btn">起草模型</label>
       <button type="button" id="draft-model-btn" class="draft-model-btn" aria-haspopup="dialog" aria-describedby="draft-model-hint"><span id="draft-model-label" class="pick-value">选择模型或路由组</span><span class="hint">更改</span></button>
       <p class="hint" id="draft-model-hint">可选已保存且运行可用的路由组（group/&lt;id&gt;）或 CPA 模型；“尚未生效”或已停用的组不会出现。</p>
     </div>
     <div class="field">
-      <label for="draft-text">路由需求</label>
+      <label for="draft-text" id="draft-text-label">路由需求</label>
       <textarea id="draft-text" maxlength="4000" placeholder="例如：复杂任务用强模型，简单问题用便宜模型"></textarea>
       <div id="draft-counter" class="counter" aria-live="polite">0 / 4000</div>
+      <div id="draft-examples" class="draft-examples" aria-label="示例"></div>
     </div>
     <div id="draft-status" class="notice error hidden" role="alert"></div>
     <div class="dlg-foot">
@@ -447,7 +452,7 @@ const DAYS = [['mon', '周一'], ['tue', '周二'], ['wed', '周三'], ['thu', '
 const GROUP_KNOWN_FIELDS = ['id', 'name', 'routing', 'pick', 'disabled', 'members', 'classifier', 'classifierMore', 'classifyPrompt', 'rules', 'effort', 'effortMaps', 'groupEfforts', 'accounts', 'affinity', 'match'];
 const GROUP_PASSIVE_FIELDS = ['accounts', 'affinity', 'match'];
 const MEMBER_KNOWN_FIELDS = ['model', 'group', 'provider', 'auth_id', 'weight', 'disabled'];
-const RULE_KNOWN_FIELDS = ['intent', 'images', 'where', 'use', 'more', 'pause', 'time', 'effort', 'useEffort', 'tokens', 'folders', 'exceptFolders', 'agents'];
+const RULE_KNOWN_FIELDS = ['intent', 'images', 'where', 'use', 'more', 'pause', 'time', 'after', 'effort', 'useEffort', 'tokens', 'folders', 'exceptFolders', 'agents'];
 const RULE_PASSIVE_FIELDS = ['tokens', 'folders', 'exceptFolders', 'agents'];
 const WHERE_FIELDS = {
   last: { label: '最后一条用户消息', ops: ['contains', 'excludes', 'starts', 'matches'] },
@@ -554,7 +559,7 @@ let base = {
   contractOk: false, contractKnown: false, oldRuntime: false, pluginFound: false,
   rootEtagMode: false, connected: false, surface: 'idle', configVersion: null
 };
-const draftState = { model: '', text: '', running: false, error: '' };
+const draftState = { model: '', text: '', running: false, error: '', mode: 'create', groupId: '', before: null, apply: null };
 const importState = { preview: null, busy: false };
 const marketState = { page: 0, q: '', sort: 'top', more: false, loading: false, error: '' };
 const eventsState = { items: null, error: '', loading: false };
@@ -1335,6 +1340,18 @@ function cleanRuleForSave(r) {
     if (!c.more.length) deleteKey(c, 'more');
   }
   if (c.pause !== true) deleteKey(c, 'pause');
+  if (c.after === null) deleteKey(c, 'after');
+  if (isObj(c.after)) {
+    const a = c.after;
+    if (typeof a.tokens === 'string') a.tokens = a.tokens.trim();
+    if (a.cacheReads === false) deleteKey(a, 'cacheReads');
+    // Accept Magpie's nested shape and lift its conditions to the flat fields
+    // this editor and the backend normalize to. Explicit flat values win.
+    if (!isObj(c.time) && isObj(a.time)) { c.time = clone(a.time); deleteKey(a, 'time'); }
+    for (const k of ['agents', 'folders', 'exceptFolders', 'where']) {
+      if (!(Array.isArray(c[k]) && c[k].length) && Array.isArray(a[k]) && a[k].length) { c[k] = clone(a[k]); deleteKey(a, k); }
+    }
+  }
   if (isObj(c.time)) {
     const t = c.time;
     if (typeof t.from === 'string') t.from = t.from.trim();
@@ -1823,13 +1840,9 @@ function renderChrome() {
   importBtn.disabled = !!importReason;
   importBtn.title = importReason || '导入 Magpie 分享的路由组';
   const smartBtn = $('smart');
-  let smartReason = '';
-  if (!connected) smartReason = '请先连接 CPA 管理接口。';
-  else if (!base.contractOk) smartReason = '当前插件为只读旧运行件，无法生成草稿。';
-  else if (base.catalogStatus !== 'ok') smartReason = '模型目录不可用，无法列出起草模型。';
-  else if (!base.generation) smartReason = '未取得插件代次，插件管理接口不可用。';
+  const smartReason = draftUnavailableReason();
   smartBtn.disabled = !!smartReason;
-  smartBtn.title = smartReason || '模型起草（试用）：会调用所选模型或组中的实际模型，可能产生用量';
+  smartBtn.title = smartReason || '智能创建（试用）：会调用所选模型或组中的实际模型，可能产生用量';
   const refreshBtn = $('refresh');
   refreshBtn.disabled = !secret;
   $('events').disabled = !connected;
@@ -1947,11 +1960,13 @@ function buildGroupCard(g) {
   const actions = node('div', '', 'actions');
   const blockReason = writeBlockReason();
   const editBtn = btn('编辑', '', () => openGroupEditor(gid), { disabled: !!blockReason, title: blockReason || '编辑路由组' });
+  const smartReason = draftUnavailableReason();
+  const smartEditBtn = btn('智能修改（试用）', '', () => openSmartEditGroup(gid), { disabled: !!smartReason, title: smartReason || '智能修改（试用）：用一句话修改 group/' + gid + '；会调用所选模型或组中的实际模型，可能产生用量' });
   const pvBtn = btn('预览', '', () => openCardPreview(gid), { disabled: !base.contractOk || saving, title: !base.contractOk ? '当前插件为只读旧运行件，无法预览。' : '查看已保存配置的运行预览（不请求模型）' });
   const dupBtn = btn('复制', '', () => duplicateGroup(gid), { disabled: !!blockReason, title: blockReason || '创建可编辑副本（保存前不影响原组）' });
   const toggleBtn = btn(g.disabled === true ? '启用' : '停用', '', () => toggleGroupEnabled(gid), { disabled: !!blockReason, title: blockReason || (g.disabled === true ? '启用该组' : '停用并保留配置') });
   const delBtn = btn('删除', 'danger', () => deleteGroup(gid), { disabled: !!blockReason, title: blockReason || '删除路由组（有入站引用时会被阻止）' });
-  actions.append(editBtn, pvBtn, dupBtn, toggleBtn, delBtn);
+  actions.append(editBtn, smartEditBtn, pvBtn, dupBtn, toggleBtn, delBtn);
   foot.appendChild(actions);
   if (routing === 'manual') {
     const quick = node('div', '', 'quick');
@@ -1992,11 +2007,34 @@ function refDisplayText(ref) {
   if (info.label && info.label !== info.ref) return info.label + ' · ' + info.ref;
   return info.ref;
 }
+function parseTokenQuantity(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && Number.isInteger(v) && v >= 1 && v <= 1e15 ? v : null;
+  const s = String(v === undefined || v === null ? '' : v).trim().toLowerCase().replace(/[, _]/g, '').replace(/tokens?$/, '');
+  const m = /^(\d+(?:\.\d+)?)([kmbtg]?)$/.exec(s);
+  if (!m) return null;
+  const mul = { '': 1, k: 1e3, m: 1e6, b: 1e9, g: 1e9, t: 1e12 }[m[2]];
+  const n = Math.round(Number(m[1]) * mul);
+  return Number.isSafeInteger(n) && n >= 1 && n <= 1e15 ? n : null;
+}
+function tokenQuantityText(v) {
+  const n = parseTokenQuantity(v);
+  if (n === null) return safeStr(String(v === undefined ? '' : v), 40) || '?';
+  for (const [unit, size] of [['T', 1e12], ['B', 1e9], ['M', 1e6], ['K', 1e3]]) {
+    if (n >= size) {
+      const q = n / size;
+      const text = q >= 100 ? q.toFixed(0) : q.toFixed(1).replace(/\.0$/, '');
+      return text + unit;
+    }
+  }
+  return String(n);
+}
 function ruleSummaryText(r) {
   if (!isObj(r)) return '（无效规则）';
   if (r.pause === true) {
-    const t = isObj(r.time) ? (' ' + (r.time.from || '?') + '–' + (r.time.to || '?') + (r.time.days && r.time.days.length ? ' ' + r.time.days.join(',') : '') + (r.time.zone ? ' ' + r.time.zone : '')) : '';
-    return '暂停 ' + (r.use ? refDisplayText(r.use) : '（未选成员）') + (t || '（未设时段）');
+    const bits = [];
+    if (isObj(r.time)) bits.push((r.time.from || '?') + '–' + (r.time.to || '?') + (r.time.days && r.time.days.length ? ' ' + r.time.days.join(',') : '') + (r.time.zone ? ' ' + r.time.zone : ''));
+    if (isObj(r.after)) bits.push((isObj(r.time) ? '用完 ' : '每日用完 ') + tokenQuantityText(r.after.tokens) + ' Token 后暂停' + (r.after.cacheReads ? '（含缓存读取）' : ''));
+    return '暂停 ' + (r.use ? refDisplayText(r.use) : '（未选成员）') + (bits.length ? '（' + bits.join('；') + '）' : '（未设条件）');
   }
   const parts = [];
   if (r.intent) parts.push('意图“' + safeStr(r.intent, 40) + '”');
@@ -2152,11 +2190,16 @@ function openEditor(mode, opts) {
     draft = clone(g);
     if (!Array.isArray(draft.members)) draft.members = [];
     if (!Array.isArray(draft.rules)) draft.rules = [];
-    ed = makeEditorState('edit', groupId, draft, clone(g), 'edit');
+    const source = opts.draft && isObj(opts.draft) ? 'draft' : 'edit';
+    if (source === 'draft') draft = mergeSmartEditDraft(g, opts.draft);
+    baseOriginal = clone(g);
+    ed = makeEditorState('edit', groupId, draft, baseOriginal, source);
   }
   if (ed.source === 'import') {
     ed.showIssues = true;
     ed.advOpen = !!importedRefProblem(draft.pick, true);
+  } else if (ed.mode === 'edit' && ed.source === 'draft') {
+    ed.initialCanonical = stableStringify(cleanDraftGroup(baseOriginal || draft));
   } else ed.initialCanonical = stableStringify(cleanDraftGroup(draft));
   ed.latest = currentBaseGroup(ed.groupId, ed.mode);
   ed.draftJson = clone(draft);
@@ -2233,11 +2276,12 @@ function buildEditorElement() {
   const head = node('div', '', 'ed-head');
   const left = node('div');
   let titleText = '编辑路由组';
-  if (ed.mode === 'new') titleText = ed.source === 'draft' ? '模型起草草稿（未保存）' : ed.source === 'copy' ? '复制路由组（未保存）' : ed.source === 'import' ? '新建路由组（导入草稿）' : '新建路由组';
+  if (ed.mode === 'new') titleText = ed.source === 'draft' ? '智能创建草稿（未保存）' : ed.source === 'copy' ? '复制路由组（未保存）' : ed.source === 'import' ? '新建路由组（导入草稿）' : '新建路由组';
+  else if (ed.source === 'draft') titleText = '智能修改稿（未保存）';
   const titleRow = node('div', '','row');
   titleRow.style.alignItems = 'baseline';
   titleRow.appendChild(node('h3', titleText));
-  const st = ed.mode === 'edit' ? groupStateTag(ed.groupId) : { text: ed.source === 'draft' ? '模型起草草稿' : ed.source === 'copy' ? '副本' : '新建', cls: 'plain' };
+  const st = ed.mode === 'edit' ? groupStateTag(ed.groupId) : { text: ed.source === 'draft' ? '智能创建草稿' : ed.source === 'copy' ? '副本' : '新建', cls: 'plain' };
   titleRow.appendChild(node('span', st.text, 'tag ' + st.cls));
   titleRow.appendChild(node('span', '有未保存修改', 'tag plain', { dataset: { dirtyState: '1' } }));
   left.appendChild(titleRow);
@@ -2247,6 +2291,8 @@ function buildEditorElement() {
   left.appendChild(sub);
   head.appendChild(left);
   const headActions = node('div', '', 'actions');
+  const smartReason = draftUnavailableReason();
+  headActions.appendChild(btn('智能修改（试用）', '', () => openSmartEditFromEditor(), { disabled: !!smartReason, title: smartReason || '智能修改（试用）：用一句话修改当前编辑内容；会调用所选模型或组中的实际模型，可能产生用量', dataset: { focusKey: 'ed-smart-edit' } }));
   if (saving) headActions.appendChild(node('span', '保存中…', 'hint'));
   headActions.appendChild(btn('关闭', '', () => closeEditor()));
   head.appendChild(headActions);
@@ -2965,6 +3011,7 @@ function ruleActionChange(i, val) {
     const incompatible = [];
     if (r.intent !== undefined) incompatible.push('意图');
     if (r.images === true) incompatible.push('图片条件');
+    if (r.tokens !== undefined) incompatible.push('请求上下文 Token 条件');
     if (Array.isArray(r.where) && r.where.some((w) => isObj(w) && w.field !== 'agent')) incompatible.push('文本/Token/推理 where 条件');
     if (r.effort !== undefined) incompatible.push('请求推理等级条件');
     if (r.useEffort !== undefined) incompatible.push('下游推理覆盖');
@@ -2973,7 +3020,7 @@ function ruleActionChange(i, val) {
       renderEditor('rule-' + i + '-action');
       return;
     }
-    delete r.intent; delete r.images; delete r.effort; delete r.useEffort; delete r.more;
+    delete r.intent; delete r.images; delete r.effort; delete r.useEffort; delete r.more; delete r.tokens;
     if (Array.isArray(r.where)) {
       r.where = r.where.filter((w) => isObj(w) && w.field === 'agent');
       if (!r.where.length) delete r.where;
@@ -2981,7 +3028,12 @@ function ruleActionChange(i, val) {
     r.pause = true;
     if (!isObj(r.time)) r.time = { from: '22:00', to: '08:00' };
   } else {
+    if (r.after !== undefined && !confirm('切回优先/备用规则会移除 Token 限额（after）。确定切换吗？')) {
+      renderEditor('rule-' + i + '-action');
+      return;
+    }
     delete r.pause;
+    delete r.after;
   }
   ed.showIssues = true;
   renderEditor('rule-' + i + '-action');
@@ -3039,7 +3091,7 @@ function buildRulesSection() {
   const head = node('div', '', 'ed-section-head');
   const left = node('div');
   left.appendChild(node('h4', '规则'));
-  left.appendChild(node('p', '按编辑器顺序检查；首条命中规则的目标链（优先使用 → 后备）优先，之后同样命中的规则接续，最后才是常规策略。每条规则的目标可一次多选，链内顺序即尝试顺序。暂停规则在时段内把目标从候选剔除。', 'hint'));
+  left.appendChild(node('p', '按编辑器顺序检查；首条命中规则的目标链（优先使用 → 后备）优先，之后同样命中的规则接续，最后才是常规策略。每条规则的目标可一次多选，链内顺序即尝试顺序。暂停规则在条件成立时把目标从候选剔除；带 Token 限额的暂停只在限额用尽后剔除，其他成员继续接替。', 'hint'));
   head.appendChild(left);
   const addActions = node('div', '', 'actions');
   addActions.appendChild(btn('＋ 添加规则', '', addRule, { dataset: { focusKey: 'add-rule' } }));
@@ -3095,9 +3147,7 @@ function buildTimeEditor(r, i) {
   const block = node('div', '', 'cond-block');
   const head = node('div', '', 'cond-head');
   head.appendChild(node('span', '时段条件（按 IANA 时区；开始包含、截止不包含；from 与 to 相同表示全天；跨午夜归起始日）'));
-  if (r.pause !== true) {
-    head.appendChild(btn('移除时段', 'tiny', () => { delete r.time; ed.showIssues = true; renderEditor('rule-' + i + '-add-cond'); onDraftInputChanged(); }));
-  }
+  head.appendChild(btn('移除时段', 'tiny', () => { delete r.time; ed.showIssues = true; renderEditor('rule-' + i + '-add-cond'); onDraftInputChanged(); }));
   block.appendChild(head);
   const row = node('div', '', 'cond-row');
   row.appendChild(node('span', '从', 'cond-inline-label'));
@@ -3140,17 +3190,52 @@ function buildTimeEditor(r, i) {
   block.appendChild(zRow);
   return block;
 }
+function buildPauseAfterEditor(r, i) {
+  const block = node('div', '', 'cond-block');
+  const head = node('div', '', 'cond-head');
+  head.appendChild(node('span', 'Token 使用量限额（after）：条件成立且用量达到阈值后暂停目标；计数从该规则时段起点或服务器本地自然日 0 点开始，窗口结束后重新计数。'));
+  if (r.after !== undefined) {
+    head.appendChild(btn('移除 Token 限额', 'tiny', () => { delete r.after; ed.showIssues = true; renderEditor('rule-' + i + '-after-add'); onDraftInputChanged(); }));
+  }
+  block.appendChild(head);
+  if (r.after !== undefined && !isObj(r.after)) {
+    block.appendChild(node('div', 'after 格式无效：应为 { tokens, cacheReads } 对象。', 'hint warn'));
+    return block;
+  }
+  if (!isObj(r.after)) {
+    block.appendChild(btn('＋ 添加 Token 限额', 'tiny', () => { r.after = { tokens: '100m' }; ed.showIssues = true; renderEditor('rule-' + i + '-after-tokens'); onDraftInputChanged(); }, { dataset: { focusKey: 'rule-' + i + '-after-add' } }));
+    return block;
+  }
+  const row = node('div', '', 'cond-row');
+  row.appendChild(node('span', '达到', 'cond-inline-label'));
+  const tokens = node('input', '', '', { type: 'text', inputmode: 'decimal', value: r.after.tokens !== undefined && r.after.tokens !== null ? String(r.after.tokens) : '', placeholder: '例如 100m 或 100000000', autocomplete: 'off', spellcheck: 'false', dataset: { path: 'rules[' + i + '].after.tokens', focusKey: 'rule-' + i + '-after-tokens' }, 'aria-label': '规则 ' + (i + 1) + ' Token 使用量限额' });
+  tokens.addEventListener('input', () => { r.after.tokens = tokens.value; refreshDirtyUi(); onDraftInputChanged(); });
+  row.appendChild(tokens);
+  row.appendChild(node('span', 'Token 后暂停（' + tokenQuantityText(r.after.tokens) + '）', 'cond-inline-label'));
+  block.appendChild(row);
+  const cacheRow = node('div', '', 'cond-row');
+  const cacheLabel = node('label');
+  const cache = node('input', '', '', { type: 'checkbox', dataset: { path: 'rules[' + i + '].after.cacheReads', focusKey: 'rule-' + i + '-after-cache' } });
+  cache.checked = r.after.cacheReads === true;
+  cache.addEventListener('change', () => { if (cache.checked) r.after.cacheReads = true; else delete r.after.cacheReads; refreshDirtyUi(); onDraftInputChanged(); });
+  cacheLabel.append(cache, document.createTextNode(' 把缓存读取（cache read）计入 Token 限额'));
+  cacheRow.appendChild(cacheLabel);
+  block.appendChild(cacheRow);
+  block.appendChild(node('div', '未设时段时按服务器本地自然日计数；设置时段后按该时段的起点计数，跨午夜归入起始日。计数来自 CPA 的已完成 usage 回调（默认排除缓存读取），并包含并行在途请求的估算；插件重载后从零重新累计。', 'hint'));
+  return block;
+}
 function buildPauseRuleBody(r, i) {
   const frag = document.createDocumentFragment();
   if (isObj(r.time)) frag.appendChild(buildTimeEditor(r, i));
   else {
     const missing = node('div', '', 'cond-block');
-    missing.appendChild(node('div', '暂停规则需要时段条件。', 'hint'));
+    missing.appendChild(node('div', '未设置时段。纯 Token 限额按服务器本地自然日计数；也可以只按代理或目录条件暂停。', 'hint'));
     missing.appendChild(btn('＋ 添加时段条件', 'tiny', () => { r.time = { from: '22:00', to: '08:00' }; ed.showIssues = true; renderEditor('rule-' + i + '-time-from'); onDraftInputChanged(); }));
     frag.appendChild(missing);
   }
+  frag.appendChild(buildPauseAfterEditor(r, i));
   const condBlock = node('div', '', 'cond-block');
-  condBlock.appendChild(node('div', '仅时间条件（或已有代理条件）的暂停规则不需要分类器；暂停项永远不参与优先链或后备。', 'hint'));
+  condBlock.appendChild(node('div', '暂停条件之间是“且”的关系；暂停项永远不参与优先链或后备。Token 限额耗尽前不会暂停目标；用量未知时按保守策略保持暂停。', 'hint'));
   if (Array.isArray(r.where) && r.where.length) condBlock.appendChild(buildWhereRows(r, i));
   const passive = (Array.isArray(r.folders) || Array.isArray(r.exceptFolders) || Array.isArray(r.agents));
   if (passive) condBlock.appendChild(node('div', '已有额外条件（folders / exceptFolders / agents）原样保留，由后端校验是否合法。', 'known-chip'));
@@ -3163,7 +3248,7 @@ function buildPauseRuleBody(r, i) {
   target.appendChild(pickBtn);
   appendRefProblem(target, r.use, pickBtn.firstChild, true);
   if (r.use) target.appendChild(btn('清除', 'tiny', () => { delete r.use; ed.showIssues = true; renderEditor('rule-' + i + '-use'); onDraftInputChanged(); }, { dataset: { focusKey: 'rule-' + i + '-use-clear' } }));
-  if (isObj(r.time)) target.appendChild(node('span', '窗口内被排除；不影响已在输出的流。', 'hint'));
+  if (isObj(r.time) || isObj(r.after)) target.appendChild(node('span', '条件成立且额度用尽后被排除；不会中断已在输出的流。', 'hint'));
   frag.appendChild(target);
   return frag;
 }
@@ -3851,9 +3936,19 @@ function validateEditorLocal() {
     if (pause) {
       if (r.intent !== undefined || r.images === true || r.effort !== undefined || r.useEffort !== undefined || (Array.isArray(r.more) && r.more.some((x) => x !== ''))) add(p, 'pause_conflict', '暂停规则不支持意图、图片、推理覆盖或后备成员。');
       if (Array.isArray(r.where) && r.where.some((w) => isObj(w) && !['agent'].includes(w.field))) add(p + '.where', 'pause_conflict', '暂停规则只允许时段或代理条件，不支持该 where 字段。');
-      if (!isObj(r.time)) add(p + '.time', 'pause_requires_time', '暂停规则需要时间段条件（from/to）。');
+      const hasPauseCond = isObj(r.time) || isObj(r.after) || (Array.isArray(r.where) && r.where.length > 0) || (Array.isArray(r.agents) && r.agents.length > 0) || (Array.isArray(r.folders) && r.folders.length > 0) || (Array.isArray(r.exceptFolders) && r.exceptFolders.length > 0);
+      if (!hasPauseCond) add(p, 'pause_requires_condition', '暂停规则需要时段、Token 限额、代理或目录条件。');
+      if (r.after !== undefined) {
+        if (!isObj(r.after)) add(p + '.after', 'invalid_after', 'Token 限额格式无效，应为 { tokens, cacheReads }。');
+        else {
+          for (const k of Object.keys(r.after)) if (!['tokens', 'cacheReads', 'time', 'agents', 'folders', 'exceptFolders', 'where'].includes(k)) add(p + '.after.' + k, 'unsupported_field', 'Token 限额包含未识别字段 ' + k + '。');
+          if (parseTokenQuantity(r.after.tokens) === null) add(p + '.after.tokens', 'invalid_token_limit', 'Token 限额必须是 1 到 1e15 的整数，或 500k / 100m / 1.5b 这样的写法。');
+          if (r.after.cacheReads !== undefined && typeof r.after.cacheReads !== 'boolean') add(p + '.after.cacheReads', 'invalid_type', 'cacheReads 必须是布尔值。');
+        }
+      }
       checkRefInMembers(r.use, p + '.use', '暂停目标', add);
     } else {
+      if (r.after !== undefined) add(p + '.after', 'invalid_after', 'Token 限额（after）只能用于暂停规则。');
       const hasCond = (typeof r.intent === 'string' && r.intent.trim()) || r.images === true || (Array.isArray(r.where) && r.where.length > 0) || isObj(r.time) || (typeof r.effort === 'string' && r.effort.trim()) || Array.isArray(r.folders) || Array.isArray(r.exceptFolders) || r.tokens !== undefined || Array.isArray(r.agents);
       if (!hasCond) add(p, 'no_condition', '规则至少需要一个条件（意图、图片、文本/Token/推理/代理条件或时段）。');
       checkRefInMembers(r.use, p + '.use', '优先使用目标', add);
@@ -4550,85 +4645,346 @@ function closeCardPreview() {
 </script>
 <script>
 'use strict';
-/* ===================== 模型起草（试用） ===================== */
+/* ===================== 智能创建 / 智能修改（试用） ===================== */
+const DRAFT_CREATE_IDEAS = [
+  '复杂任务用强模型，简单问题用便宜模型',
+  '优先用最便宜的模型，失败时换下一个',
+  '轮流使用我的模型，避免某一个先用完'
+];
+const DRAFT_EDIT_IDEAS = [
+  '把便宜的模型排在前面',
+  '增加一个支持图片的模型',
+  '晚上和周末用便宜模型'
+];
+const SMART_EDITABLE_FIELDS = ['name', 'routing', 'pick', 'members', 'classifier', 'classifierMore', 'classifyPrompt', 'rules'];
+
+function draftUnavailableReason() {
+  if (!secret) return '请先连接 CPA 管理接口。';
+  if (!base.contractOk) return '当前插件为只读旧运行件，无法生成草稿。';
+  if (base.catalogStatus !== 'ok') return '模型目录不可用，无法列出起草模型。';
+  if (!base.generation) return '未取得插件代次，插件管理接口不可用。';
+  if (saving) return '正在保存，请稍候。';
+  if (!base.etag) return '未取得配置版本标识（ETag），已阻止打开草稿编辑器；请刷新重试。';
+  return '';
+}
 function draftRuntimeGroups() {
-  const groups = (base.config && Array.isArray(base.config.groups) ? base.config.groups : []).filter((g) => isObj(g) && g.disabled !== true);
+  const exclude = draftState.mode === 'edit' ? String(draftState.groupId || '').trim() : '';
+  const groups = (base.config && Array.isArray(base.config.groups) ? base.config.groups : []).filter((g) => isObj(g) && g.disabled !== true && !(exclude && String(g.id) === exclude));
   if (base.catalog && Array.isArray(base.catalog.groups)) {
     const rt = runtimeGroupIds();
     return groups.filter((g) => rt.has(g.id));
   }
   return groups;
 }
+// draftBeforeSnapshot is the current group as the backend accepts it. Unknown
+// fields are left out of the request; the editor keeps them when the draft is
+// merged back in, so they are never silently dropped.
+function draftBeforeUnsupported(group) {
+  if (!isObj(group)) return '';
+  for (const k of Object.keys(group)) if (!GROUP_KNOWN_FIELDS.includes(k)) return k;
+  if (Array.isArray(group.members)) for (let i = 0; i < group.members.length; i++) {
+    const m = group.members[i];
+    if (!isObj(m)) continue;
+    for (const k of Object.keys(m)) if (!MEMBER_KNOWN_FIELDS.includes(k)) return 'members[' + i + '].' + k;
+  }
+  if (Array.isArray(group.rules)) for (let i = 0; i < group.rules.length; i++) {
+    const r = group.rules[i];
+    if (!isObj(r)) continue;
+    for (const k of Object.keys(r)) if (!RULE_KNOWN_FIELDS.includes(k)) return 'rules[' + i + '].' + k;
+    if (isObj(r.time)) for (const k of Object.keys(r.time)) if (!['from', 'to', 'days', 'zone'].includes(k)) return 'rules[' + i + '].time.' + k;
+    if (Array.isArray(r.where)) for (let wi = 0; wi < r.where.length; wi++) {
+      const w = r.where[wi];
+      if (!isObj(w)) continue;
+      for (const k of Object.keys(w)) if (!['field', 'op', 'value'].includes(k)) return 'rules[' + i + '].where[' + wi + '].' + k;
+    }
+  }
+  return '';
+}
+function draftBeforeSnapshot(group) {
+  const g = isObj(group) ? cleanDraftGroup(clone(group)) : {};
+  const out = {};
+  for (const k of GROUP_KNOWN_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(g, k) || g[k] === undefined || g[k] === null) continue;
+    if (k === 'members' && Array.isArray(g.members)) {
+      out.members = g.members.map((m) => {
+        if (!isObj(m)) return typeof m === 'string' ? m.trim() : clone(m);
+        const o = {};
+        for (const mk of MEMBER_KNOWN_FIELDS) {
+          if (Object.prototype.hasOwnProperty.call(m, mk) && m[mk] !== undefined && m[mk] !== null) o[mk] = clone(m[mk]);
+        }
+        return o;
+      });
+    } else if (k === 'rules' && Array.isArray(g.rules)) {
+      out.rules = g.rules.map(draftBeforeRule);
+    } else {
+      out[k] = clone(g[k]);
+    }
+  }
+  out.id = typeof g.id === 'string' ? g.id.trim() : '';
+  return out;
+}
+function draftBeforeRule(r) {
+  if (!isObj(r)) return clone(r);
+  const o = {};
+  for (const k of RULE_KNOWN_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(r, k) || r[k] === undefined || r[k] === null) continue;
+    if (k === 'time' && isObj(r.time)) {
+      const t = {};
+      for (const tk of ['from', 'to', 'days', 'zone']) if (!(r.time[tk] === undefined || r.time[tk] === null || r.time[tk] === '')) t[tk] = clone(r.time[tk]);
+      if (Object.keys(t).length) o.time = t;
+    } else if (k === 'where' && Array.isArray(r.where)) {
+      o.where = r.where.map((w) => {
+        if (!isObj(w)) return clone(w);
+        const c = {};
+        for (const wk of ['field', 'op', 'value']) if (w[wk] !== undefined && w[wk] !== null) c[wk] = clone(w[wk]);
+        return c;
+      });
+    } else {
+      o[k] = clone(r[k]);
+    }
+  }
+  return o;
+}
+// mergeSmartEditDraft merges a smart-edit result onto the draft it changed:
+// the model may change routing fields, while the rest of the original group
+// (including fields this UI does not edit yet) stays as it was.
+function mergeSmartEditDraft(original, draft) {
+  const base = isObj(original) ? clone(original) : {};
+  const from = isObj(draft) ? draft : {};
+  const merged = clone(base);
+  for (const k of SMART_EDITABLE_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(from, k) && from[k] !== undefined && from[k] !== null) merged[k] = clone(from[k]);
+    else deleteKey(merged, k);
+  }
+  for (const k of ['disabled', 'effort', 'effortMaps', 'groupEfforts', 'accounts', 'affinity', 'match']) {
+    if (Object.prototype.hasOwnProperty.call(from, k) && from[k] !== undefined && from[k] !== null) merged[k] = clone(from[k]);
+    else if (Object.prototype.hasOwnProperty.call(base, k)) merged[k] = clone(base[k]);
+  }
+  const baseId = base.id !== undefined && String(base.id).trim() ? String(base.id).trim() : '';
+  const fromId = typeof from.id === 'string' ? from.id.trim() : '';
+  const id = baseId || fromId;
+  if (id) merged.id = id; else deleteKey(merged, 'id');
+  return merged;
+}
+function applySmartDraftToEditor(draft) {
+  if (!ed || !isObj(draft)) return false;
+  const old = ed.draft;
+  const merged = mergeSmartEditDraft(old, draft);
+  if (ed.mode === 'edit') {
+    merged.id = ed.groupId;
+    if (ed.source === 'edit') ed.source = 'draft';
+  } else {
+    if (!String(old.id || '').trim() && merged.id) ed.groupId = String(merged.id).trim();
+    if (ed.source === 'new') ed.source = 'draft';
+  }
+  ed.draft = merged;
+  ed.draftJson = clone(merged);
+  ed.issues = [];
+  ed.showIssues = false;
+  ed.fieldErrors = new Map();
+  ed.preview = makePreviewState();
+  cancelEditorPreview();
+  ed.epoch++;
+  renderAll();
+  try { const elEd = document.querySelector('.editor'); if (elEd) elEd.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+  return true;
+}
+function draftDialogCopy() {
+  if (draftState.mode === 'edit') {
+    return {
+      title: '智能修改（试用）',
+      closeLabel: '关闭智能修改',
+      desc: '描述要如何修改当前路由组，由所选模型或路由组生成一份未保存的修改稿；修改稿会进入编辑器，需要你审阅并保存。',
+      textLabel: '修改需求',
+      placeholder: '例如：把便宜模型放到第一位；让支持图片的模型处理带图请求',
+      generating: '正在生成修改稿…',
+      generate: '生成修改稿',
+      emptyError: '请输入修改需求。',
+      failPrefix: '生成修改稿失败：',
+      ideas: DRAFT_EDIT_IDEAS
+    };
+  }
+  return {
+    title: '智能创建（试用）',
+    closeLabel: '关闭智能创建',
+    desc: '描述你的路由需求，由所选模型或路由组生成一个未保存的路由组草稿；草稿进入新建编辑器，需要你审阅并保存。',
+    textLabel: '路由需求',
+    placeholder: '例如：复杂任务用强模型，简单问题用便宜模型',
+    generating: '正在生成草稿…',
+    generate: '生成草稿',
+    emptyError: '请输入路由需求。',
+    failPrefix: '生成草稿失败：',
+    ideas: DRAFT_CREATE_IDEAS
+  };
+}
+function draftEditTargetLine() {
+  const id = String(draftState.groupId || '').trim();
+  const g = id ? configGroupById(id) : null;
+  if (g) return '正在修改 ' + groupRef(id) + ((g.name && String(g.name).trim()) ? '（' + safeStr(g.name, 60) + '）' : '') + '。';
+  if (id) return '正在修改当前未保存草稿（' + groupRef(id) + '）。';
+  return '正在修改当前未保存草稿。';
+}
 function updateDraftCounter() {
   const n = Array.from(draftState.text || '').length;
   const elC = $('draft-counter');
   if (elC) elC.textContent = n + ' / 4000';
 }
+function renderDraftExamples(ideas) {
+  const box = $('draft-examples');
+  if (!box) return;
+  resetChildren(box);
+  for (const idea of ideas || []) {
+    const b = btn(idea, 'draft-example', () => {
+      draftState.text = idea;
+      draftState.error = '';
+      const ta = $('draft-text');
+      if (ta) ta.value = idea;
+      renderDraftDialog();
+      try { if (ta) ta.focus(); } catch (_) {}
+    });
+    b.disabled = draftState.running;
+    box.appendChild(b);
+  }
+}
 function renderDraftDialog() {
-  const label = $('draft-model-label');
-  label.textContent = draftState.model ? refDisplayText(draftState.model) : '选择模型或路由组';
+  const copy = draftDialogCopy();
+  const edit = draftState.mode === 'edit';
+  const title = $('draft-title'); if (title) title.textContent = copy.title;
+  const close = $('draft-close'); if (close) close.setAttribute('aria-label', copy.closeLabel);
+  const desc = $('draft-desc'); if (desc) desc.textContent = (edit ? draftEditTargetLine() : '') + copy.desc;
+  const label = $('draft-text-label'); if (label) label.textContent = copy.textLabel;
+  const modelLabel = $('draft-model-label');
+  modelLabel.textContent = draftState.model ? refDisplayText(draftState.model) : '选择模型或路由组';
   const ta = $('draft-text');
   if (ta.value !== draftState.text) ta.value = draftState.text;
+  ta.placeholder = copy.placeholder;
   updateDraftCounter();
   setFormError('draft-status', draftState.error || '');
   const gen = $('draft-generate');
   gen.disabled = draftState.running || !draftState.model || !draftState.text.trim() || Array.from(draftState.text.trim()).length > 4000;
-  gen.textContent = draftState.running ? '正在生成草稿…' : '生成草稿';
+  gen.textContent = draftState.running ? copy.generating : copy.generate;
   $('draft-model-btn').disabled = draftState.running;
   ta.disabled = draftState.running;
   $('draft-close').disabled = draftState.running;
   $('draft-cancel').disabled = draftState.running;
+  const examples = $('draft-examples');
+  if (examples) for (const b of examples.querySelectorAll('button')) b.disabled = draftState.running;
 }
-function openDraftDialog() {
-  if (!secret) { setStatus('请先连接 CPA 管理接口。', 'error'); return; }
-  if (!base.contractOk) { setStatus('当前插件为只读旧运行件，无法使用模型起草。', 'warn'); return; }
-  if (base.catalogStatus !== 'ok') { setStatus('模型目录不可用，无法列出起草模型或路由组。', 'error'); return; }
-  if (!base.generation) { setStatus('插件管理接口不可用（未取得插件代次）。', 'error'); return; }
+function openDraftDialog(opts) {
+  opts = isObj(opts) ? opts : {};
+  const reason = draftUnavailableReason();
+  if (reason) { setStatus(reason, reason.includes('只读') ? 'warn' : 'error'); return; }
+  const edit = opts.mode === 'edit';
+  if (!edit && ed && isEditorDirty()) { setStatus('当前有未保存的编辑草稿，请先保存或关闭当前编辑器后再智能创建。', 'warn'); return; }
+  draftState.mode = edit ? 'edit' : 'create';
+  draftState.groupId = edit ? String(opts.groupId || '') : '';
+  draftState.before = edit && isObj(opts.before) ? clone(opts.before) : null;
+  draftState.apply = edit && typeof opts.apply === 'function' ? opts.apply : null;
+  if (edit && !draftState.before && draftState.groupId) {
+    const g = configGroupById(draftState.groupId);
+    if (g) draftState.before = draftBeforeSnapshot(g);
+  }
+  if (edit && !draftState.before) { setStatus('缺少要修改的路由组内容。', 'error'); return; }
   draftState.error = '';
   draftState.running = false;
   draftState.text = '';
-  // Validate previously selected model against current picker candidates
+  // Validate previously selected model against current picker candidates.
   if (draftState.model) {
     const ok = entityModels().some((m) => m.id === draftState.model) || draftRuntimeGroups().some((g) => groupRef(g.id) === draftState.model);
     if (!ok) draftState.model = '';
   }
+  renderDraftExamples(draftDialogCopy().ideas);
   renderDraftDialog();
   const dlg = $('draft-dialog');
   if (!dlg.open) dlg.showModal();
   setTimeout(() => { try { $('draft-text').focus(); } catch (_) {} }, 0);
 }
+function openSmartEditGroup(groupId) {
+  const g = configGroupById(groupId);
+  if (!g) { setStatus('找不到路由组 group/' + groupId + '，可能已被删除，请刷新。', 'error'); return; }
+  const reason = draftUnavailableReason();
+  if (reason) { setStatus(reason, reason.includes('只读') ? 'warn' : 'error'); return; }
+  const sameEditor = !!(ed && ed.mode === 'edit' && ed.groupId === groupId);
+  if (ed && !sameEditor) {
+    if (isEditorDirty()) { setStatus('当前有未保存的编辑草稿，请先保存或关闭当前编辑器后再智能修改其他路由组。', 'warn'); return; }
+    closeEditorInternal();
+  }
+  const base = sameEditor ? ed.draft : g;
+  const unsupported = draftBeforeUnsupported(base);
+  if (unsupported) { setStatus('当前路由组包含未识别字段 ' + unsupported + '，请先在编辑器中移除后再使用智能修改。', 'error'); return; }
+  const apply = sameEditor ? (draft) => {
+    if (!ed || ed.mode !== 'edit' || ed.groupId !== groupId) return;
+    if (applySmartDraftToEditor(draft)) setStatus('已生成未保存的智能修改稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok');
+  } : null;
+  openDraftDialog({ mode: 'edit', groupId: groupId, before: draftBeforeSnapshot(base), apply: apply });
+}
+function openSmartEditFromEditor() {
+  if (!ed) return;
+  const reason = draftUnavailableReason();
+  if (reason) { setStatus(reason, reason.includes('只读') ? 'warn' : 'error'); return; }
+  const unsupported = draftBeforeUnsupported(ed.draft);
+  if (unsupported) { setStatus('当前编辑内容包含未识别字段 ' + unsupported + '，请先移除后再使用智能修改。', 'error'); return; }
+  const editEpoch = ed.epoch;
+  const targetId = ed.mode === 'edit' ? ed.groupId : String(ed.draft.id || '').trim();
+  openDraftDialog({
+    mode: 'edit', groupId: targetId, before: draftBeforeSnapshot(ed.draft),
+    apply: (draft) => {
+      if (!ed || ed.epoch !== editEpoch) return;
+      if (applySmartDraftToEditor(draft)) setStatus('已生成未保存的智能修改稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok');
+    }
+  });
+}
 function openDraftModelPicker() {
   if (draftState.running) return;
+  let hint = '可选已保存且运行可用的路由组（group/<id>）或 CPA 实体模型；尚未生效或已停用的组不会出现。';
+  if (draftState.mode === 'edit') hint += ' 不能选择正在修改的路由组自身。';
   openPicker({
     mode: 'draft_model', title: '选择起草模型或路由组',
     multi: false,
     getContext: () => ({ effectiveConfig: { groups: draftRuntimeGroups() }, editingID: '', picked: () => false }),
-    hint: '可选已保存且运行可用的路由组（group/<id>）或 CPA 实体模型；尚未生效或已停用的组不会出现。',
+    hint: hint,
     onPick: (opt) => { draftState.model = opt.value; draftState.error = ''; renderDraftDialog(); }
   }, $('draft-model-btn'));
 }
 async function generateDraft() {
   if (draftState.running) return;
   if (!secret || !base.contractOk || !base.generation) { draftState.error = '当前无法调用起草接口，请刷新并确认插件已升级。'; renderDraftDialog(); return; }
+  const edit = draftState.mode === 'edit';
+  const copy = draftDialogCopy();
   const text = draftState.text.trim();
   const runes = Array.from(text).length;
   if (!draftState.model) { draftState.error = '请选择起草模型或路由组。'; renderDraftDialog(); return; }
-  if (!text) { draftState.error = '请输入路由需求。'; renderDraftDialog(); return; }
-  if (runes > 4000) { draftState.error = '路由需求最多 4000 个字符。'; renderDraftDialog(); return; }
+  if (!text) { draftState.error = copy.emptyError; renderDraftDialog(); return; }
+  if (runes > 4000) { draftState.error = '需求最多 4000 个字符。'; renderDraftDialog(); return; }
+  if (edit && !draftState.before) { draftState.error = '缺少要修改的路由组内容。'; renderDraftDialog(); return; }
   draftState.running = true; draftState.error = '';
   renderDraftDialog();
   try {
-    const r = await scopedRequest('draft', { method: 'POST', body: { model: draftState.model, text } });
+    const body = { model: draftState.model, text: text };
+    if (edit) body.before = clone(draftState.before);
+    const r = await scopedRequest('draft', { method: 'POST', body: body });
     const group = r.data;
-    if (!isObj(group)) throw new UiError(502, 'bad_draft', '模型起草返回了无法识别的草稿。');
+    if (!isObj(group)) throw new UiError(502, 'bad_draft', edit ? '智能修改返回了无法识别的草稿。' : '模型起草返回了无法识别的草稿。');
     draftState.running = false;
     const dlg = $('draft-dialog');
     if (dlg.open) dlg.close();
-    openEditor('new', { prefill: group, source: 'draft' });
-    setStatus('已生成未保存的模型起草草稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok');
+    const doneApply = draftState.apply;
+    const targetId = draftState.groupId;
+    draftState.apply = null;
+    if (edit) {
+      if (doneApply) doneApply(group);
+      else if (ed) { if (applySmartDraftToEditor(group)) setStatus('已生成未保存的智能修改稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok'); }
+      else if (targetId) {
+        openEditor('edit', { groupId: targetId, draft: group, source: 'draft' });
+        setStatus('已生成未保存的智能修改稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok');
+      } else setStatus('没有可应用修改稿的编辑器。', 'error');
+    } else {
+      openEditor('new', { prefill: group, source: 'draft' });
+      setStatus('已生成未保存的智能创建草稿，请审阅并修正后再点击“保存”；不会自动写入配置，也未自动重试。', 'ok');
+    }
   } catch (e) {
     draftState.running = false;
-    draftState.error = e instanceof UiError ? issueSummary(e) : '生成草稿失败：' + safeStr(e && e.message, 160);
+    draftState.error = e instanceof UiError ? issueSummary(e) : copy.failPrefix + safeStr(e && e.message, 160);
     renderDraftDialog();
   }
 }
@@ -4924,7 +5280,7 @@ function bindStaticEvents() {
   $('refresh').addEventListener('click', () => refreshConnection({ manual: true }));
   $('create').addEventListener('click', () => openEditor('new', {}));
   $('events').addEventListener('click', openEventsDialog);
-  $('smart').addEventListener('click', openDraftDialog);
+  $('smart').addEventListener('click', () => openDraftDialog());
   $('market').addEventListener('click', openMarketDialog);
   $('import').addEventListener('click', () => openImportDialog('', false));
 

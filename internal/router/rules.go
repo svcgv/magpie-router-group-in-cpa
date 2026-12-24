@@ -478,7 +478,7 @@ func (r Rule) pauses(q Facts) bool {
 	if !r.Pause {
 		return false
 	}
-	if r.Time == nil && len(r.Agents) == 0 && len(r.Folders) == 0 && len(r.ExceptFolders) == 0 && len(r.Where) == 0 {
+	if r.Time == nil && len(r.Agents) == 0 && len(r.Folders) == 0 && len(r.ExceptFolders) == 0 && len(r.Where) == 0 && r.After == nil {
 		return false
 	}
 	if r.Time != nil && (q.At.IsZero() || !r.Time.Holds(q.At)) {

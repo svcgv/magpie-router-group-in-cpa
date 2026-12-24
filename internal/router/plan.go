@@ -294,6 +294,7 @@ type PlanOptions struct {
 	Facts        Facts
 	Catalog      CatalogSnapshot
 	Decide       DecideFunc
+	Usage        UsageLookup
 	Live         bool
 	Purpose      Purpose
 	Hold         *HoldTarget
@@ -643,7 +644,7 @@ func (p *Plan) makeFrame(cg *compiledGroup, path []string, inherited AccountRest
 		if !r.Pause {
 			continue
 		}
-		if r.pauses(facts) {
+		if p.pauseHolds(cg, r) {
 			pauseHeld[i] = true
 			if strings.HasPrefix(r.Use, "group/") {
 				ownGroupRefs[r.Use] = true
@@ -960,6 +961,9 @@ func (p *Plan) Next() (Candidate, bool) {
 		if len(p.pending) > 0 {
 			c := p.pending[0]
 			p.pending = p.pending[1:]
+			if p.candidateAmountPaused(c) {
+				continue
+			}
 			p.results.Candidates = append(p.results.Candidates, c)
 			return c, true
 		}

@@ -1,2 +1,2 @@
 This project uses interfaces and examples from CLIProxyAPI, Copyright Router-For.ME, MIT License.
-Routing behavior is informed by Magpie, Copyright yetone, MIT License.
+Routing behavior is informed by Magpie, Copyright yetone, MIT License. Token-threshold pause semantics and window calculations adapt Magpie's pauseafter.go and pause_amount.go.

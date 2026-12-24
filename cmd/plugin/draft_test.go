@@ -45,6 +45,45 @@ func draftRequestJSON(t *testing.T, model, text string) []byte {
 	return raw
 }
 
+func draftEditRequestJSON(t *testing.T, model, text string, before any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"model": model, "text": text, "before": before})
+	if err != nil {
+		t.Fatalf("marshal edit draft body: %v", err)
+	}
+	return raw
+}
+
+func draftEditTestConfigYAML() string {
+	return `enabled: true
+groups:
+  - id: economy
+    name: Economy
+    routing: rotate
+    members: [legacy-model, cheap-a]
+  - id: judge-pool
+    routing: rotate
+    members: [judge, cheap-c]
+  - id: custom
+    name: Custom
+    routing: rotate
+    disabled: true
+    members: [cheap-a, cheap-b, group/economy]
+    classifier: judge
+    classifierMore: [cheap-c]
+    classifyPrompt: keep this prompt
+    affinity: session
+    rules:
+      - intent: hard
+        use: cheap-b
+    effortMaps:
+      cheap-a: {high: low}
+      cheap-b: {high: xhigh}
+    groupEfforts:
+      group/economy: high
+`
+}
+
 func draftTestCatalog() pluginapi.HostModelCatalogResponse {
 	return pluginapi.HostModelCatalogResponse{Models: []pluginapi.HostModelCatalogEntry{
 		{ID: "judge", Providers: []string{"mock"}},
@@ -454,5 +493,199 @@ func TestDraftModelTransportFailureMapsTo502(t *testing.T) {
 	}
 	if len(host.execCallsSnapshot()) != 1 {
 		t.Fatalf("plain model transport failure should not retry: calls=%d", len(host.execCallsSnapshot()))
+	}
+}
+
+func TestDraftEditUsesBeforeAndKeepsID(t *testing.T) {
+	isolatePluginState(t)
+	snap, err := applySnapshot([]byte(draftTestConfigYAML()))
+	if err != nil {
+		t.Fatalf("applySnapshot: %v", err)
+	}
+	orderingBefore := snap.engine.PreviewSnapshot()
+	before := map[string]any{
+		"id": "economy", "name": "Economy", "routing": "rotate",
+		"members":    []string{"cheap-a", "cheap-b"},
+		"classifier": "judge",
+		"rules":      []any{map[string]any{"intent": "hard", "use": "cheap-a"}},
+	}
+	changed := `{"id":"other","name":"Economy","routing":"order","classifier":"judge","members":["cheap-b","cheap-a"],"rules":[{"intent":"hard","use":"cheap-b"}]}`
+	host := &fakeHost{catalog: draftTestCatalog()}
+	host.executeFn = func(req hostRequest) (pluginapi.HostModelExecutionResponse, error) {
+		return draftResponseContent(changed), nil
+	}
+
+	res := callManagementAPI(t, host, "POST", "/draft", draftEditRequestJSON(t, "judge", "make it cheaper", before), nil)
+	if res.Status != 200 {
+		t.Fatalf("edit draft status=%d body=%s", res.Status, res.Body)
+	}
+	group := decodeJSONMap(t, res.Body)
+	if group["id"] != "economy" || group["name"] != "Economy" || group["routing"] != "order" {
+		t.Fatalf("edit draft group=%s", res.Body)
+	}
+	members := group["members"].([]any)
+	if len(members) != 2 || members[0].(map[string]any)["model"] != "cheap-b" || members[1].(map[string]any)["model"] != "cheap-a" {
+		t.Fatalf("edit draft members=%s", res.Body)
+	}
+	rules := group["rules"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["use"] != "cheap-b" {
+		t.Fatalf("edit draft rules=%s", res.Body)
+	}
+
+	calls := host.execCallsSnapshot()
+	if len(calls) != 1 {
+		t.Fatalf("edit draft calls=%d", len(calls))
+	}
+	body := string(calls[0].Body)
+	if !strings.Contains(body, "Update the existing routing group") || !strings.Contains(body, "The group as it is now:") || !strings.Contains(body, "Change it as the user asks, keeping the rest:") || !strings.Contains(body, "make it cheaper") {
+		t.Fatalf("edit prompt missing instructions/text: %s", body)
+	}
+	if !strings.Contains(body, "cheap-a") || !strings.Contains(body, "group/judge-pool") {
+		t.Fatalf("edit prompt missing current group or other groups: %s", body)
+	}
+	if strings.Contains(body, "group/economy") {
+		t.Fatalf("edit prompt offered the group being edited: %s", body)
+	}
+	assertDraftStateUntouched(t, snap, orderingBefore)
+}
+
+func TestDraftEditAllowsBeforeModelsAndRejectsSelfReference(t *testing.T) {
+	isolatePluginState(t)
+	if _, err := applySnapshot([]byte(draftEditTestConfigYAML())); err != nil {
+		t.Fatalf("applySnapshot: %v", err)
+	}
+	before := map[string]any{
+		"id": "economy", "name": "Economy", "routing": "rotate",
+		"members": []string{"legacy-model", "cheap-a"},
+	}
+	seq := 0
+	host := &fakeHost{catalog: draftTestCatalog()}
+	host.executeFn = func(req hostRequest) (pluginapi.HostModelExecutionResponse, error) {
+		seq++
+		if seq == 1 {
+			return draftResponseContent(`{"id":"economy","routing":"rotate","members":["legacy-model","group/economy"]}`), nil
+		}
+		return draftResponseContent(`{"id":"economy","routing":"rotate","members":["legacy-model","cheap-a"]}`), nil
+	}
+	res := callManagementAPI(t, host, "POST", "/draft", draftEditRequestJSON(t, "judge", "keep the legacy model", before), nil)
+	if res.Status != 200 {
+		t.Fatalf("edit legacy draft status=%d body=%s", res.Status, res.Body)
+	}
+	calls := host.execCallsSnapshot()
+	if len(calls) != 2 {
+		t.Fatalf("edit legacy calls=%d want 2", len(calls))
+	}
+	if !strings.Contains(string(calls[1].Body), "Your last response was rejected") || !strings.Contains(string(calls[1].Body), "group/economy") {
+		t.Fatalf("self-reference retry prompt=%s", calls[1].Body)
+	}
+	group := decodeJSONMap(t, res.Body)
+	if group["id"] != "economy" {
+		t.Fatalf("edit legacy id=%v body=%s", group["id"], res.Body)
+	}
+	members := group["members"].([]any)
+	if len(members) != 2 || members[0].(map[string]any)["model"] != "legacy-model" || members[1].(map[string]any)["model"] != "cheap-a" {
+		t.Fatalf("before model should remain allowed: %s", res.Body)
+	}
+
+	// The group being edited cannot draft its own change either.
+	reject := &fakeHost{catalog: draftTestCatalog()}
+	reject.executeFn = func(req hostRequest) (pluginapi.HostModelExecutionResponse, error) {
+		t.Fatalf("self draft model must not be called: %+v", req)
+		return pluginapi.HostModelExecutionResponse{}, nil
+	}
+	res = callManagementAPI(t, reject, "POST", "/draft", draftEditRequestJSON(t, "group/economy", "make it cheaper", before), nil)
+	if res.Status != 422 || decodeJSONMap(t, res.Body)["error"] != "draft_model_self" {
+		t.Fatalf("self draft model status=%d body=%s", res.Status, res.Body)
+	}
+}
+
+func TestDraftEditPreservesUntouchedFieldsAndPrunesMemberMaps(t *testing.T) {
+	isolatePluginState(t)
+	snap, err := applySnapshot([]byte(draftEditTestConfigYAML()))
+	if err != nil {
+		t.Fatalf("applySnapshot: %v", err)
+	}
+	var custom router.Group
+	for _, g := range snap.engine.AllGroups() {
+		if g.ID == "custom" {
+			custom = g
+		}
+	}
+	if custom.ID != "custom" || !custom.Disabled {
+		t.Fatalf("custom setup group=%+v", custom)
+	}
+	host := &fakeHost{catalog: draftTestCatalog()}
+	host.executeFn = func(req hostRequest) (pluginapi.HostModelExecutionResponse, error) {
+		return draftResponseContent(`{"id":"other","members":["cheap-b"]}`), nil
+	}
+	res := callManagementAPI(t, host, "POST", "/draft", draftEditRequestJSON(t, "judge", "only keep the second model", custom), nil)
+	if res.Status != 200 {
+		t.Fatalf("edit preserve status=%d body=%s", res.Status, res.Body)
+	}
+	group := decodeJSONMap(t, res.Body)
+	if group["id"] != "custom" || group["name"] != "Custom" || group["routing"] != "rotate" {
+		t.Fatalf("edit preserve basic fields=%s", res.Body)
+	}
+	if group["disabled"] != true || group["affinity"] != "session" || group["classifyPrompt"] != "keep this prompt" {
+		t.Fatalf("edit preserve protected fields=%s", res.Body)
+	}
+	if group["classifier"] != "judge" {
+		t.Fatalf("edit preserve classifier=%s", res.Body)
+	}
+	more := group["classifierMore"].([]any)
+	if len(more) != 1 || more[0] != "cheap-c" {
+		t.Fatalf("edit preserve classifierMore=%s", res.Body)
+	}
+	members := group["members"].([]any)
+	if len(members) != 1 || members[0].(map[string]any)["model"] != "cheap-b" {
+		t.Fatalf("edit members=%s", res.Body)
+	}
+	rules := group["rules"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["intent"] != "hard" || rules[0].(map[string]any)["use"] != "cheap-b" {
+		t.Fatalf("edit preserve rules=%s", res.Body)
+	}
+	em := group["effortMaps"].(map[string]any)
+	if _, ok := em["cheap-a"]; ok {
+		t.Fatalf("removed member's effort map was kept: %s", res.Body)
+	}
+	keep := em["cheap-b"].(map[string]any)
+	if keep["high"] != "xhigh" {
+		t.Fatalf("kept member's effort map was lost: %s", res.Body)
+	}
+	if _, ok := group["groupEfforts"]; ok {
+		t.Fatalf("removed group member's effort setting was kept: %s", res.Body)
+	}
+}
+
+func TestDraftEditRequestValidation(t *testing.T) {
+	isolatePluginState(t)
+	if _, err := applySnapshot([]byte(draftEditTestConfigYAML())); err != nil {
+		t.Fatalf("applySnapshot: %v", err)
+	}
+	host := &fakeHost{catalog: draftTestCatalog()}
+	host.executeFn = func(req hostRequest) (pluginapi.HostModelExecutionResponse, error) {
+		t.Fatalf("invalid edit request must not call model: %+v", req)
+		return pluginapi.HostModelExecutionResponse{}, nil
+	}
+	before := map[string]any{
+		"id": "economy", "routing": "rotate", "members": []string{"cheap-a"},
+	}
+	badBefore := map[string]any{
+		"id": "economy", "members": []string{"cheap-a"}, "surprise": true,
+	}
+	res := callManagementAPI(t, host, "POST", "/draft", draftEditRequestJSON(t, "judge", "change it", badBefore), nil)
+	if res.Status != 400 || decodeJSONMap(t, res.Body)["error"] != "invalid_request" {
+		t.Fatalf("unknown before field status=%d body=%s", res.Status, res.Body)
+	}
+	res = callManagementAPI(t, host, "POST", "/draft", []byte(`{"model":"judge","text":"x","before":[]}`), nil)
+	if res.Status != 400 || decodeJSONMap(t, res.Body)["error"] != "invalid_request" {
+		t.Fatalf("array before status=%d body=%s", res.Status, res.Body)
+	}
+	res = callManagementAPI(t, host, "POST", "/draft", draftEditRequestJSON(t, "judge", "   ", before), nil)
+	if res.Status != 422 || !issueHasPath(decodeJSONMap(t, res.Body), "text") {
+		t.Fatalf("empty edit text status=%d body=%s", res.Status, res.Body)
+	}
+	if len(host.execCallsSnapshot()) != 0 {
+		t.Fatal("invalid edit request reached the model")
 	}
 }

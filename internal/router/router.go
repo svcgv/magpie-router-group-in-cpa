@@ -46,6 +46,18 @@ type Rule struct {
 	ExceptFolders []string    `yaml:"exceptFolders,omitempty" json:"exceptFolders,omitempty"`
 	Where         []Cond      `yaml:"where,omitempty" json:"where,omitempty"`
 	Pause         bool        `yaml:"pause,omitempty" json:"pause,omitempty"`
+	// After turns a pause into a token threshold: the named member is held
+	// only once its calls in the rule's active window (or local day) reach
+	// this many tokens. A nil After keeps the ordinary time/agent pause.
+	After *PauseAfter `yaml:"after,omitempty" json:"after,omitempty"`
+}
+
+// PauseAfter is the token amount a pause rule waits for before holding its
+// member. CacheReads includes cache-read input tokens in the amount; without
+// it only the remaining reported tokens count.
+type PauseAfter struct {
+	Tokens     int64 `yaml:"tokens" json:"tokens"`
+	CacheReads bool  `yaml:"cacheReads,omitempty" json:"cacheReads,omitempty"`
 }
 
 // Uses are the members the rule sends to in order: Use, then More.
@@ -294,6 +306,10 @@ func (g Group) clone() Group {
 
 func (r Rule) clone() Rule {
 	out := r
+	if r.After != nil {
+		a := *r.After
+		out.After = &a
+	}
 	if r.More != nil {
 		out.More = append([]string(nil), r.More...)
 	}

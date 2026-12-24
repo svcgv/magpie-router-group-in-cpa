@@ -135,4 +135,8 @@ func TestManagementRoutesAndRegistrationShape(t *testing.T) {
 	if data["schema_version"] == nil || data["capabilities"] == nil {
 		t.Fatalf("registration result=%+v", data)
 	}
+	caps, ok := data["capabilities"].(map[string]any)
+	if !ok || caps["usage_plugin"] != true {
+		t.Fatalf("usage consumer capability not advertised: %+v", data["capabilities"])
+	}
 }

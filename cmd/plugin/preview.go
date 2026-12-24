@@ -418,6 +418,10 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 		}
 		engine, revision = snap.engine, snap.revision
 	}
+	var usage router.UsageLookup
+	if snap := current.Load(); snap != nil && snap.usage != nil {
+		usage = snap.usage.Lookup
+	}
 
 	rootID := strings.TrimPrefix(pr.Group, "group/")
 	groups := engine.AllGroups()
@@ -488,12 +492,16 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 			facts.Images, facts.LastImages = 1, 1
 		}
 		dec.classifier = newClassifyRuntime(host, execRequest{HostCallbackID: req.HostCallbackID}, engine, facts, catRes.Snapshot, nil, cancelCheck(host, req.HostCallbackID), nil)
+		if snap := current.Load(); snap != nil {
+			dec.classifier.usage = snap.usage
+		}
 		dec.classifier.readOnlyOrdering = true
 	}
 	opts := router.PlanOptions{
 		Facts:   parsed.Facts,
 		Catalog: catRes.Snapshot,
 		Decide:  dec.decide,
+		Usage:   usage,
 		Live:    false,
 		Purpose: router.PurposeSend,
 	}

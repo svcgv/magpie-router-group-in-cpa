@@ -38,8 +38,11 @@ class Upstream(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
         answer = '2' if model == 'judge' else 'ok'
-        if model == 'judge' and body.get('messages',[{}])[0].get('content','').startswith('Create a routing group'):
+        prompt = body.get('messages', [{}])[0].get('content', '')
+        if model == 'judge' and prompt.startswith('Create a routing group'):
             answer = json.dumps({'id':'draft','name':'Draft','routing':'order','classifier':'judge','members':[{'model':'judge'},{'model':'second'}],'rules':[{'intent':'hard','use':'second'}]})
+        elif model == 'judge' and prompt.startswith('Update the existing routing group'):
+            answer = json.dumps({'id':'renamed','name':'Draft','routing':'order','classifier':'judge','members':[{'model':'second'},{'model':'judge'}],'rules':[{'intent':'hard','use':'second'}]})
         self.wfile.write(json.dumps({'id':'x','object':'chat.completion','created':1,'model':model,'choices':[{'index':0,'message':{'role':'assistant','content':answer},'finish_reason':'stop'}],'usage':{'prompt_tokens':1,'completion_tokens':1,'total_tokens':2}}).encode())
     def log_message(self, *_):
         pass
@@ -93,6 +96,10 @@ api-keys:
           alias: second
         - name: judge
           alias: judge
+        - name: limited
+          alias: limited
+        - name: backup
+          alias: backup
 plugins:
   enabled: true
   dir: {plugins}
@@ -124,6 +131,13 @@ plugins:
         - id: fallback
           routing: order
           members: [first, second]
+        - id: token-limit
+          routing: order
+          members: [limited, backup]
+          rules:
+            - pause: true
+              use: limited
+              after: {{tokens: 1}}
 ''')
     with (tmp/'server.log').open('w+') as log:
         process = subprocess.Popen([str(cpa),'--config',str(tmp/'config.yaml'),'--local-model'],cwd=tmp,stdout=log,stderr=subprocess.STDOUT)
@@ -157,6 +171,23 @@ plugins:
             body={'model':'group/fallback','messages':[{'role':'user','content':'test'}]}
             result=json.loads(request(port,'/v1/chat/completions',body))
             assert result['model']=='second' and calls==['first','second'], (result,calls)
+            # CPA delivers each completed call through usage.handle. Once
+            # limited has reported its usage, the next request must route to
+            # backup instead of limited.
+            calls.clear()
+            body={'model':'group/token-limit','messages':[{'role':'user','content':'token limit test'}]}
+            result=json.loads(request(port,'/v1/chat/completions',body))
+            assert result['model']=='limited' and calls==['limited'], (result,calls)
+            deadline=time.time()+5
+            routed=''
+            while time.time()<deadline:
+                result=json.loads(request(port,'/v1/chat/completions',body))
+                routed=result['model']
+                if routed=='backup':
+                    break
+                time.sleep(.1)
+            assert routed=='backup', ('token-limit pause did not take effect', calls)
+            assert 'backup' in calls, calls
             headers={'Authorization':'Bearer management-test'}
             def manage(path, body=None):
                 hdr=dict(headers)
@@ -182,9 +213,12 @@ plugins:
             draft=manage(prefix+'draft',{'model':'judge','text':'Route hard tasks to a strong model'})
             assert draft['classifier']=='judge' and draft['rules'][0]['use']=='second', draft
             assert manage(prefix+'validate',{'groups':[draft]})['valid']
+            edited=manage(prefix+'draft',{'model':'judge','text':'Prefer second, then first','before':draft})
+            assert edited['id']=='draft' and [m['model'] for m in edited['members']]==['second','judge'], edited
+            assert manage(prefix+'validate',{'groups':[edited]})['valid']
             grouped_draft=manage(prefix+'draft',{'model':'group/judge-pool','text':'Route hard tasks to a strong model'})
             assert grouped_draft['classifier']=='judge', grouped_draft
-            print('CPA model discovery, intent routing, streaming, failover, and smart drafts passed')
+            print('CPA model discovery, intent routing, streaming, failover, token-limit pause, smart drafts, and smart edits passed')
         finally:
             process.terminate()
             try:

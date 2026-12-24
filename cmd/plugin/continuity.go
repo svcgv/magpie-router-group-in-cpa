@@ -414,11 +414,11 @@ func (s *strictStore) lookup(domain string) (router.HoldTarget, bool) {
 
 // validateStrictTarget checks a bound target against the current compiled
 // tree without classification or strategy side effects.
-func validateStrictTarget(engine *router.Engine, root string, target router.HoldTarget, facts router.Facts, catalog router.CatalogSnapshot) (router.Candidate, bool) {
+func validateStrictTarget(engine *router.Engine, root string, target router.HoldTarget, facts router.Facts, catalog router.CatalogSnapshot, usage router.UsageLookup) (router.Candidate, bool) {
 	if engine == nil || target.Model == "" || target.Provider == "" || target.AuthID == "" || len(target.Path) == 0 {
 		return router.Candidate{}, false
 	}
-	res, err := engine.Preview(root, router.PlanOptions{Facts: facts, Catalog: catalog, Live: false})
+	res, err := engine.Preview(root, router.PlanOptions{Facts: facts, Catalog: catalog, Usage: usage, Live: false})
 	if err != nil {
 		return router.Candidate{}, false
 	}

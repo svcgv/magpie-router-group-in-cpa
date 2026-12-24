@@ -354,6 +354,9 @@ func decodeRuleNode(n *yaml.Node, path string) (Rule, error) {
 		return Rule{}, err
 	}
 	var r Rule
+	var nestedTime *TimeWindow
+	var nestedAgents, nestedFolders, nestedExceptFolders []string
+	var nestedWhere []Cond
 	for _, e := range entries {
 		fp := joinKey(path, e.key)
 		switch e.key {
@@ -395,6 +398,15 @@ func decodeRuleNode(n *yaml.Node, path string) (Rule, error) {
 			r.Where = list
 		case "pause":
 			r.Pause, err = boolScalar(e.value, fp)
+		case "after":
+			var a pauseAfterNode
+			a, err = decodePauseAfterNode(e.value, fp)
+			if err == nil {
+				after := a.After
+				r.After = &after
+				nestedTime, nestedAgents, nestedFolders = a.Time, a.Agents, a.Folders
+				nestedExceptFolders, nestedWhere = a.ExceptFolders, a.Where
+			}
 		default:
 			return Rule{}, unknownFieldErr(path, e.key, ruleKnownUnsupported)
 		}
@@ -402,7 +414,99 @@ func decodeRuleNode(n *yaml.Node, path string) (Rule, error) {
 			return Rule{}, err
 		}
 	}
+	// Magpie stores a pause's conditions inside "after" so older readers see
+	// a pause with no condition. Accept that shape and normalize it to the
+	// flat rule fields used by this plugin; explicit flat fields win.
+	if r.Time == nil && nestedTime != nil {
+		r.Time = nestedTime
+	}
+	if len(r.Agents) == 0 && len(nestedAgents) > 0 {
+		r.Agents = nestedAgents
+	}
+	if len(r.Folders) == 0 && len(nestedFolders) > 0 {
+		r.Folders = nestedFolders
+	}
+	if len(r.ExceptFolders) == 0 && len(nestedExceptFolders) > 0 {
+		r.ExceptFolders = nestedExceptFolders
+	}
+	if len(r.Where) == 0 && len(nestedWhere) > 0 {
+		r.Where = nestedWhere
+	}
 	return r, nil
+}
+
+type pauseAfterNode struct {
+	After         PauseAfter
+	Time          *TimeWindow
+	Agents        []string
+	Folders       []string
+	ExceptFolders []string
+	Where         []Cond
+}
+
+func tokenLimitScalar(n *yaml.Node, path string) (int64, error) {
+	n = derefNode(n)
+	if isNullNode(n) || n == nil || n.Kind != yaml.ScalarNode || n.Tag == "!!bool" {
+		return 0, errAt(path, "invalid_type", "token 限额必须是正整数（如 100m 或 100000000）")
+	}
+	raw := strings.TrimSpace(n.Value)
+	if n.Tag != "!!str" && n.Tag != "!!int" && n.Tag != "!!float" {
+		return 0, errAt(path, "invalid_type", "token 限额必须是正整数（如 100m 或 100000000）")
+	}
+	v, err := ParseTokenCount(raw)
+	if err != nil {
+		return 0, errAt(path, "invalid_value", "%s", err.Error())
+	}
+	return v, nil
+}
+
+func decodePauseAfterNode(n *yaml.Node, path string) (pauseAfterNode, error) {
+	entries, err := mappingEntries(n, path)
+	if err != nil {
+		return pauseAfterNode{}, err
+	}
+	var out pauseAfterNode
+	for _, e := range entries {
+		fp := joinKey(path, e.key)
+		switch e.key {
+		case "tokens":
+			out.After.Tokens, err = tokenLimitScalar(e.value, fp)
+		case "cacheReads":
+			out.After.CacheReads, err = boolScalar(e.value, fp)
+		case "time":
+			out.Time, err = decodeTimeWindowNode(e.value, fp)
+		case "agents":
+			out.Agents, err = seqStrings(e.value, fp)
+		case "folders":
+			out.Folders, err = seqStrings(e.value, fp)
+		case "exceptFolders":
+			out.ExceptFolders, err = seqStrings(e.value, fp)
+		case "where":
+			out.Where, err = decodeCondList(e.value, fp)
+		default:
+			return pauseAfterNode{}, unknownFieldErr(path, e.key, nil)
+		}
+		if err != nil {
+			return pauseAfterNode{}, err
+		}
+	}
+	return out, nil
+}
+
+func decodeCondList(n *yaml.Node, path string) ([]Cond, error) {
+	nodes, err := seqNodes(n, path)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]Cond, 0, len(nodes))
+	for i, item := range nodes {
+		c, e := decodeCondNode(item, fmt.Sprintf("%s[%d]", path, i))
+		if e != nil {
+			return nil, e
+		}
+		list = append(list, c)
+	}
+	return list, nil
 }
 
 func decodeStringMapNode(n *yaml.Node, path string) (map[string]string, error) {
@@ -1137,8 +1241,8 @@ func normalizeGroupBody(raw Group, id, base string, add issueAdder) Group {
 					add(fmt.Sprintf("%s.where[%d].field", p, k), "invalid_value", "暂停规则只支持 time、agent 与 folders 条件")
 				}
 			}
-			if r.Time == nil && len(r.Agents) == 0 && len(r.Folders) == 0 && len(r.ExceptFolders) == 0 && len(r.Where) == 0 {
-				add(p, "invalid_value", "暂停规则需要 time、agent、folders 或 exceptFolders 条件")
+			if r.Time == nil && len(r.Agents) == 0 && len(r.Folders) == 0 && len(r.ExceptFolders) == 0 && len(r.Where) == 0 && r.After == nil {
+				add(p, "invalid_value", "暂停规则需要 time、after、agent、folders 或 exceptFolders 条件")
 			}
 		}
 		g.Rules = append(g.Rules, r)
@@ -1363,6 +1467,16 @@ func normalizeRule(raw Rule, p string, memberRefs map[string]bool, add issueAdde
 		r.Where = nil
 	}
 	r.Pause = raw.Pause
+	if raw.After != nil {
+		a := *raw.After
+		r.After = &a
+		if !raw.Pause {
+			add(p+".after", "invalid_value", "after 只能用于暂停规则（pause: true）")
+		}
+		if a.Tokens < 1 || a.Tokens > MaxPauseAfterTokens {
+			add(p+".after.tokens", "invalid_value", "token 限额必须在 1 到 %d 之间，收到 %d", MaxPauseAfterTokens, a.Tokens)
+		}
+	}
 	if !r.Pause {
 		has := r.Intent != "" || r.Tokens > 0 || r.Images || r.Effort != "" || len(r.Agents) > 0 || r.Time != nil || len(r.Folders) > 0 || len(r.ExceptFolders) > 0 || len(r.Where) > 0
 		if !has {

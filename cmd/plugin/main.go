@@ -33,6 +33,7 @@ type runtimeSnapshot struct {
 	generation uint64
 	intent     *intentCache
 	continuity *continuityRuntime
+	usage      *usageStore
 }
 
 var (
@@ -57,6 +58,7 @@ func compileSnapshot(data []byte) (*runtimeSnapshot, error) {
 		generation: generationCounter.Add(1),
 		intent:     newIntentCache(time.Now, 15*time.Minute, 1024, 1024),
 		continuity: newContinuityRuntime(time.Now),
+		usage:      newUsageStore(time.Now),
 	}
 	return snap, nil
 }
@@ -106,6 +108,7 @@ func registrationResult() *wire.Result {
 		},
 		"capabilities": map[string]any{
 			"model_registrar": true, "model_router": true, "executor": true,
+			"usage_plugin":            true,
 			"executor_model_scope":    "static",
 			"executor_input_formats":  []string{"openai", "openai-response", "claude", "gemini"},
 			"executor_output_formats": []string{"openai", "openai-response", "claude", "gemini"},
@@ -204,6 +207,15 @@ func dispatch(call *wire.Call) (*wire.Result, error) {
 		return &wire.Result{Data: map[string]any{"headers": http.Header{"Content-Type": []string{"text/event-stream"}}}, Mode: pb.StreamMode_ASYNC}, nil
 	case pluginabi.MethodExecutorCountTokens:
 		return nil, pluginabi.NewError("unsupported", "token counting is not supported by routing groups")
+	case pluginabi.MethodUsageHandle:
+		var record pluginapi.UsageRecord
+		if err := call.Decode(&record); err != nil {
+			return nil, err
+		}
+		if snap := current.Load(); snap != nil && snap.usage != nil {
+			snap.usage.Record(record)
+		}
+		return &wire.Result{Data: struct{}{}}, nil
 	default:
 		return nil, pluginabi.NewError("unknown_method", "unknown method: "+call.Method())
 	}

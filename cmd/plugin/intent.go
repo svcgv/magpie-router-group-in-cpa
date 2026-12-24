@@ -76,6 +76,7 @@ type classifyRuntime struct {
 	hasTurn    bool
 	cancel     func() bool
 	budget     *classifyBudget
+	usage      *usageStore
 	memo       map[string]intentValue
 	now        func() time.Time
 	rootRef    string
@@ -101,6 +102,13 @@ func newClassifyRuntime(host hostCaller, req execRequest, engine *router.Engine,
 		turnSeq: facts.UserCount, turnDig: facts.TurnDigest, hasTurn: facts.HasTurnHistory,
 		cancel: cancel, budget: budget, memo: map[string]intentValue{}, now: time.Now,
 	}
+}
+
+func (cr *classifyRuntime) usageLookup() router.UsageLookup {
+	if cr == nil || cr.usage == nil {
+		return nil
+	}
+	return cr.usage.Lookup
 }
 
 func classifierRefs(g router.Group) []string {
@@ -323,6 +331,7 @@ func (cr *classifyRuntime) attemptQuestion(ask router.ClassifyAsk, kind string, 
 				Live:      !cr.readOnlyOrdering,
 				Purpose:   router.PurposeClassify,
 				Inherited: ask.Restriction,
+				Usage:     cr.usageLookup(),
 			})
 			if err != nil {
 				continue
@@ -398,7 +407,13 @@ func (cr *classifyRuntime) callClassifier(model, provider, authID, system, promp
 		AuthID:         authID,
 	}, HostCallbackID: cr.req.HostCallbackID}
 	var out pluginapi.HostModelExecutionResponse
-	if err := cr.host.Do(pluginabi.MethodHostModelExecute, in, &out, false); err != nil {
+	release := func() {}
+	if cr.usage != nil {
+		release = cr.usage.BeginFlight(provider, model, int64((len(body)+3)/4))
+	}
+	err = cr.host.Do(pluginabi.MethodHostModelExecute, in, &out, false)
+	release()
+	if err != nil {
 		if cr.isCanceled() {
 			return intentValue{}, callCanceled
 		}
