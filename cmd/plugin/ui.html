@@ -3466,12 +3466,11 @@ function buildAdvancedSection() {
   fields.hidden = !editor.advOpen;
   const toggle = btn('高级设置（手动选择、推理、分类提示词、路由预览与模拟）', 'advanced-toggle', () => {
     if (ed !== editor || !toggle.isConnected) return;
-    // Store the state before any render can replace the editor DOM.
     editor.advOpen = !editor.advOpen;
-    fields.hidden = !editor.advOpen;
-    toggle.setAttribute('aria-expanded', String(editor.advOpen));
-    if (editor.advOpen) scheduleEditorPreview();
-    else cancelEditorPreview();
+    if (!editor.advOpen) cancelEditorPreview();
+    // Rebuild the editor so the expanded state and its fields always come from
+    // the same render, even if an earlier interaction replaced the editor DOM.
+    renderEditor('advanced-toggle');
   }, { 'aria-expanded': String(editor.advOpen), 'aria-controls': fields.id, dataset: { focusKey: 'advanced-toggle' } });
   fields.append(buildManualPickBlock(), buildPreservedFieldsBlock(), buildEffortBlock(), buildPromptBlock(), buildPreviewBlock());
   panel.append(toggle, fields);
