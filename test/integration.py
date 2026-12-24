@@ -172,6 +172,13 @@ plugins:
             entries=manage('/v8/management/plugins')['plugins']
             headers['X-CPA-Plugin-Generation']=str(next(p['runtime_generation'] for p in entries if p['id']=='magpie-router-group'))
             prefix='/v8/management/plugin-routes/magpie-router-group/plugins/magpie-router-group/'
+            calls.clear()
+            sample = {'group':'group/group-intent','sample':{'message':'帮我分析这个bug成因并修复'}}
+            manual = manage(prefix+'simulate', sample)
+            assert manual['candidates'][0]['model'] == 'first' and not calls, manual
+            classified = manage(prefix+'simulate', dict(sample, classify=True))
+            assert classified['classifications'][0]['intent'] == 'hard', classified
+            assert classified['candidates'][0]['model'] == 'second' and calls == ['judge'], classified
             draft=manage(prefix+'draft',{'model':'judge','text':'Route hard tasks to a strong model'})
             assert draft['classifier']=='judge' and draft['rules'][0]['use']=='second', draft
             assert manage(prefix+'validate',{'groups':[draft]})['valid']

@@ -82,6 +82,8 @@ type classifyRuntime struct {
 	rootIntent string
 	rootEffort string
 	rootSeen   bool
+
+	readOnlyOrdering bool
 }
 
 func newClassifyRuntime(host hostCaller, req execRequest, engine *router.Engine, facts requestFacts, catalog router.CatalogSnapshot, cache *intentCache, cancel func() bool, budget *classifyBudget) *classifyRuntime {
@@ -318,7 +320,7 @@ func (cr *classifyRuntime) attemptQuestion(ask router.ClassifyAsk, kind string, 
 			plan, err := cr.engine.Plan(ref, router.PlanOptions{
 				Facts:     ask.Facts,
 				Catalog:   cr.catalog,
-				Live:      true,
+				Live:      !cr.readOnlyOrdering,
 				Purpose:   router.PurposeClassify,
 				Inherited: ask.Restriction,
 			})

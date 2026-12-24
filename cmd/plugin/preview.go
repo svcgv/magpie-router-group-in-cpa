@@ -12,9 +12,10 @@ import (
 )
 
 type planHTTPRequest struct {
-	Group  string          `json:"group"`
-	Config json.RawMessage `json:"config"`
-	Sample json.RawMessage `json:"sample"`
+	Group    string          `json:"group"`
+	Config   json.RawMessage `json:"config"`
+	Sample   json.RawMessage `json:"sample"`
+	Classify bool            `json:"classify,omitempty"`
 }
 
 type sampleRequest struct {
@@ -66,12 +67,22 @@ type planResponse struct {
 	Patterns          []router.PatternHit       `json:"patterns"`
 	Warnings          []router.Issue            `json:"warnings"`
 	TokenSource       string                    `json:"token_source,omitempty"`
+	Classifications   []planClassification      `json:"classifications,omitempty"`
+}
+
+type planClassification struct {
+	Group  string   `json:"group"`
+	Path   []string `json:"path"`
+	Intent *string  `json:"intent,omitempty"`
+	Effort string   `json:"effort,omitempty"`
 }
 
 type simDecider struct {
-	decisions map[string]sampleDecision
-	warnings  []router.Issue
-	seen      map[string]bool
+	decisions       map[string]sampleDecision
+	classifier      *classifyRuntime
+	classifications []planClassification
+	warnings        []router.Issue
+	seen            map[string]bool
 }
 
 func (d *simDecider) warn(code, path, message string) {
@@ -87,6 +98,34 @@ func (d *simDecider) warn(code, path, message string) {
 }
 
 func (d *simDecider) decide(ask router.ClassifyAsk) router.Classification {
+	out := d.manualDecision(ask)
+	if d.classifier == nil {
+		return out
+	}
+	result := planClassification{Group: ask.Ref, Path: ask.Path}
+	if len(ask.Intents) > 0 && out.IntentUnresolved {
+		v := d.classifier.classifyQuestion(ask, classifyQuestionIntent, ask.Intents)
+		if v.Resolved {
+			out.Intent, out.IntentUnresolved = v.Value, false
+			result.Intent = &v.Value
+		} else {
+			d.warn("intent_classification_failed", ask.Ref, "分类器未能返回有效意图；候选顺序使用其余规则与成员配置")
+		}
+	}
+	if ask.NeedEffort && out.EffortUnresolved {
+		v := d.classifier.classifyQuestion(ask, classifyQuestionEffort, router.Efforts)
+		if v.Resolved && v.Value != "" {
+			out.Effort, out.EffortUnresolved = v.Value, false
+			result.Effort = v.Value
+		}
+	}
+	if result.Intent != nil || result.Effort != "" {
+		d.classifications = append(d.classifications, result)
+	}
+	return out
+}
+
+func (d *simDecider) manualDecision(ask router.ClassifyAsk) router.Classification {
 	out := router.Classification{IntentUnresolved: true, EffortUnresolved: true}
 	dec, ok := d.decisions[ask.Ref]
 	if !ok {
@@ -344,6 +383,9 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 			Path: "sample", Code: "unknown_field", Message: "preview 不接收 sample",
 		}})
 	}
+	if !simulate && pr.Classify {
+		return writeErrorResult(400, "invalid_request", "只有模拟可以调用分类器", nil)
+	}
 	var sampleJSON []byte
 	if simulate {
 		trimmed := bytes.TrimSpace(pr.Sample)
@@ -412,6 +454,9 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 		if len(issues) > 0 {
 			return writeErrorResult(422, "invalid_sample", "模拟样本无效", issues)
 		}
+		if pr.Classify && parsed.Facts.Message == "" && len(parsed.Facts.Last) == 0 && !parsed.Facts.Images {
+			return writeErrorResult(422, "invalid_sample", "用分类器测试需要样本文本或图片标记", nil)
+		}
 	}
 
 	if host == nil {
@@ -432,7 +477,19 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 		addWarn(w)
 	}
 
-	dec := &simDecider{decisions: parsed.Decisions, seen: map[string]bool{}}
+	dec := &simDecider{decisions: parsed.Decisions}
+	if pr.Classify {
+		message := parsed.Facts.Message
+		if message == "" {
+			message = strings.Join(parsed.Facts.Last, "\n")
+		}
+		facts := requestFacts{Facts: parsed.Facts, ClassifyText: clipText(message)}
+		if parsed.Facts.Images {
+			facts.Images, facts.LastImages = 1, 1
+		}
+		dec.classifier = newClassifyRuntime(host, execRequest{HostCallbackID: req.HostCallbackID}, engine, facts, catRes.Snapshot, nil, cancelCheck(host, req.HostCallbackID), nil)
+		dec.classifier.readOnlyOrdering = true
+	}
 	opts := router.PlanOptions{
 		Facts:   parsed.Facts,
 		Catalog: catRes.Snapshot,
@@ -529,7 +586,7 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 		Source:            source,
 		StrategyState:     strategyState,
 		Routing:           res.Routing,
-		SideEffects:       false,
+		SideEffects:       dec.classifier != nil && dec.classifier.budget.used > 0,
 		Candidates:        candidates,
 		Excluded:          excluded,
 		Matches:           matches,
@@ -537,5 +594,6 @@ func handlePlanRequest(host hostCaller, req managementRequest, simulate bool) *w
 		Patterns:          patterns,
 		Warnings:          warnings,
 		TokenSource:       parsed.TokenSource,
+		Classifications:   dec.classifications,
 	})
 }

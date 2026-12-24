@@ -142,7 +142,7 @@ func managementUIResult() *wire.Result {
 		Headers: http.Header{
 			"Content-Type":            []string{"text/html; charset=utf-8"},
 			"Cache-Control":           []string{"no-store"},
-			"Content-Security-Policy": []string{"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"},
+			"Content-Security-Policy": []string{"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'"},
 		},
 		Body: ui,
 	}}

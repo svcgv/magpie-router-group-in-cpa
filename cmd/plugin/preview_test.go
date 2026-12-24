@@ -617,3 +617,110 @@ func TestManagementQueryHelpers(t *testing.T) {
 		t.Fatal("unexpected url values behavior")
 	}
 }
+
+func TestSimulateEffortGatedIntentRules(t *testing.T) {
+	isolatePluginState(t)
+	cfgYAML := strings.Join([]string{
+		"enabled: true",
+		"groups:",
+		"  - id: intelligent-dev-routing",
+		"    name: 开发路由组",
+		"    routing: order",
+		"    classifier: deepseek-v4.1-flash",
+		"    members: [MiniMax-M3.1-Flash, deepseek-v4.1-flash, gpt-6.2-sol, gpt-6.1-terra, gpt-6.3-astra]",
+		"    rules:",
+		"      - intent: 复杂难题、高难度技术问题、疑难故障排查、复杂算法、深度推理及架构难题",
+		"        effort: high",
+		"        use: gpt-6.2-sol",
+		"        useEffort: high",
+		"      - intent: 代码开发、功能实现、业务逻辑编写、接口开发、代码重构、常规Bug修复及测试代码编写",
+		"        effort: high",
+		"        use: deepseek-v4.1-flash",
+		"        useEffort: high",
+	}, "\n") + "\n"
+	if _, err := applySnapshot([]byte(cfgYAML)); err != nil {
+		t.Fatalf("applySnapshot: %v", err)
+	}
+	host := &fakeHost{answer: "2", catalog: pluginapi.HostModelCatalogResponse{Models: []pluginapi.HostModelCatalogEntry{
+		{ID: "MiniMax-M3.1-Flash", Providers: []string{"mock"}},
+		{ID: "deepseek-v4.1-flash", Providers: []string{"mock"}},
+		{ID: "gpt-6.2-sol", Providers: []string{"mock"}},
+		{ID: "gpt-6.1-terra", Providers: []string{"mock"}},
+		{ID: "gpt-6.3-astra", Providers: []string{"mock"}},
+	}}}
+
+	firstModel := func(t *testing.T, sample map[string]any) string {
+		t.Helper()
+		res := callPlanAPI(t, host, true, planBody(t, "group/intelligent-dev-routing", nil, sample, true))
+		if res.Status != 200 {
+			t.Fatalf("simulate status=%d body=%s", res.Status, res.Body)
+		}
+		body := decodeJSONMap(t, res.Body)
+		cands := body["candidates"].([]any)
+		if len(cands) == 0 {
+			t.Fatalf("no candidates: %s", res.Body)
+		}
+		return cands[0].(map[string]any)["model"].(string)
+	}
+
+	// Message text alone is not classified during simulation: effort-gated
+	// intent rules are not eligible, so the order stays on configured members.
+	const msg = "帮我分析这个bug成因并修复"
+	if got := firstModel(t, map[string]any{"message": msg}); got != "MiniMax-M3.1-Flash" {
+		t.Fatalf("message-only first candidate = %q, want MiniMax-M3.1-Flash", got)
+	}
+
+	// The same intent decision also needs the request effort >= high because
+	// every rule carries an effort:high condition.
+	const codeIntent = "代码开发、功能实现、业务逻辑编写、接口开发、代码重构、常规Bug修复及测试代码编写"
+	if got := firstModel(t, map[string]any{
+		"message":   msg,
+		"decisions": map[string]any{"group/intelligent-dev-routing": map[string]any{"intent": codeIntent}},
+	}); got != "MiniMax-M3.1-Flash" {
+		t.Fatalf("intent without effort first candidate = %q, want MiniMax-M3.1-Flash", got)
+	}
+
+	// Intent decision + effort high matches the rule and moves the target first.
+	if got := firstModel(t, map[string]any{
+		"message":   msg,
+		"effort":    "high",
+		"decisions": map[string]any{"group/intelligent-dev-routing": map[string]any{"intent": codeIntent}},
+	}); got != "deepseek-v4.1-flash" {
+		t.Fatalf("intent+effort first candidate = %q, want deepseek-v4.1-flash", got)
+	}
+	if len(host.execCallsSnapshot()) != 0 {
+		t.Fatal("manual simulation called the classifier")
+	}
+
+	const classifyBody = `{"group":"group/intelligent-dev-routing","classify":true,"sample":{"message":"帮我分析这个bug成因并修复","effort":"high"}}`
+	const textOnlyBody = `{"group":"group/intelligent-dev-routing","classify":true,"sample":{"message":"帮我分析这个bug成因并修复"}}`
+	checkClassified := func(t *testing.T, requestBody string, wantCalls int) {
+		t.Helper()
+		res := callPlanAPI(t, host, true, []byte(requestBody))
+		var live planResponse
+		if res.Status != 200 || json.Unmarshal(res.Body, &live) != nil {
+			t.Fatalf("classification simulation status=%d body=%s", res.Status, res.Body)
+		}
+		if len(live.Candidates) == 0 || live.Candidates[0].Model != "deepseek-v4.1-flash" || len(live.Matches) != 1 || live.Matches[0].RuleIndex != 1 || !live.SideEffects {
+			t.Fatalf("classifier result did not reorder the candidates: %s", res.Body)
+		}
+		if len(live.Classifications) != 1 || live.Classifications[0].Intent == nil || *live.Classifications[0].Intent != codeIntent {
+			t.Fatalf("classifier output missing: %s", res.Body)
+		}
+		calls := host.execCallsSnapshot()
+		if len(calls) != wantCalls || calls[wantCalls-1].Model != "deepseek-v4.1-flash" || !strings.Contains(string(calls[wantCalls-1].Body), msg) {
+			t.Fatalf("expected the classifier to receive the sample message, got %+v", calls)
+		}
+	}
+	res := callPlanAPI(t, host, true, []byte(textOnlyBody))
+	if res.Status != 200 || decodeJSONMap(t, res.Body)["side_effects"] != false || len(host.execCallsSnapshot()) != 0 {
+		t.Fatalf("effort-gated rules must not classify this sample: %s", res.Body)
+	}
+	checkClassified(t, classifyBody, 1)
+
+	// Removing the effort condition lets the same text classify on its own.
+	if _, err := applySnapshot([]byte(strings.ReplaceAll(cfgYAML, "        effort: high\n", ""))); err != nil {
+		t.Fatalf("apply updated snapshot: %v", err)
+	}
+	checkClassified(t, textOnlyBody, 2)
+}

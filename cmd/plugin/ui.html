@@ -79,6 +79,7 @@ section{margin-top:22px}
 .tag.off{background:var(--gray-soft);color:#5d6b64}
 .tag.warn{background:var(--warn-soft);color:var(--warn)}
 .tag.bad{background:var(--danger-soft);color:var(--danger)}
+.editor .import-missing-ref{background:var(--danger-soft);color:var(--danger);border-radius:4px}
 .tag.plain{background:#f1f4f2;color:#53645b}
 .gactions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
 .gactions .actions button{padding:6px 10px;font-size:13px}
@@ -137,8 +138,11 @@ section{margin-top:22px}
 .more-row .ref{flex:1;min-width:120px}
 .unknown-chip{font-size:12px;background:#fff0ef;color:var(--danger);border:1px solid #edc9c6;border-radius:6px;padding:3px 7px;display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap}
 .known-chip{font-size:12px;background:#f1f4f2;color:#53645b;border:1px solid var(--line-soft);border-radius:6px;padding:3px 7px;display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap}
-details.advanced{margin-top:18px;border:1px solid var(--line-soft);border-radius:10px;padding:0 12px 12px;background:#fcfdfc}
-details.advanced>summary{cursor:pointer;font-weight:600;padding:10px 0;font-size:14px}
+.advanced{margin-top:18px;border:1px solid var(--line-soft);border-radius:10px;background:#fcfdfc}
+.advanced-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;border:0;border-radius:9px;background:transparent;text-align:left;font-size:14px;font-weight:600}
+.advanced-toggle::before{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.advanced-toggle[aria-expanded="true"]::before{transform:rotate(45deg)}
+.advanced-fields{padding:0 12px 12px}
 .adv-block{border-top:1px solid var(--line-soft);padding-top:12px;margin-top:8px}
 .adv-block:first-of-type{border-top:0;margin-top:0}
 .adv-block h5{margin:0 0 6px;font-size:13.5px;color:#36453d}
@@ -172,8 +176,6 @@ details.advanced>summary{cursor:pointer;font-weight:600;padding:10px 0;font-size
 .pv-empty{background:var(--warn-soft);border:1px solid #ead3a5;color:#6f4a0e;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
 .pv-error{background:var(--danger-soft);border:1px solid #edc9c6;color:var(--danger);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
 .pv-error ul{margin:4px 0 0;padding-left:18px}
-.pv-stale{opacity:.7;border-top:1px dashed #c8d2cc;margin-top:12px;padding-top:10px}
-.pv-stale-label{font-size:12px;color:var(--warn);background:var(--warn-soft);border-radius:6px;padding:3px 7px;display:inline-block;margin-bottom:6px}
 .pv-path{overflow-wrap:anywhere}
 .sample-fields{border:1px solid var(--line-soft);border-radius:8px;padding:10px;margin:8px 0;background:var(--bg-soft)}
 .sample-fields summary{cursor:pointer;font-size:13px;font-weight:600}
@@ -334,7 +336,7 @@ dialog.picker-dialog{max-width:720px}
       <h2 id="import-title">导入 Magpie 路由组</h2>
       <button type="button" id="import-close" class="ghost icon" aria-label="关闭导入">✕</button>
     </div>
-    <p>粘贴 Magpie 分享文本或 usemagpie.ai 路由组链接。导入前会逐项列出不能保留的字段、策略或整条规则及其影响；确认前不会写入任何配置。</p>
+    <p>粘贴 Magpie 分享文本或 usemagpie.ai 路由组链接。预览会列出缺失引用和兼容性提示。导入到新建页后可替换模型；只有点击保存才会写入配置。</p>
     <div class="field">
       <label for="import-text">分享内容</label>
       <textarea id="import-text" placeholder="分享文本或链接"></textarea>
@@ -344,7 +346,7 @@ dialog.picker-dialog{max-width:720px}
     <div class="dlg-foot">
       <button type="button" id="import-cancel">取消</button>
       <button type="button" id="import-preview-btn" class="primary">预览导入</button>
-      <button type="button" id="import-confirm" class="primary hidden">确认导入并保存</button>
+      <button type="button" id="import-confirm" class="primary hidden">导入到新建页</button>
     </div>
   </div>
 </dialog>
@@ -369,7 +371,7 @@ dialog.picker-dialog{max-width:720px}
       <h2 id="market-title">路由组市场</h2>
       <button type="button" id="market-close" class="ghost icon" aria-label="关闭市场">✕</button>
     </div>
-    <p>浏览 Magpie 社区分享的路由组；选择后先进入导入预览，确认后才会保存。</p>
+    <p>浏览 Magpie 社区分享的路由组；预览后可导入到新建页，检查并替换缺失模型后再保存。</p>
     <div class="row">
       <input id="market-query" class="grow" placeholder="搜索路由组" aria-label="搜索路由组">
       <select id="market-sort" aria-label="排序方式">
@@ -552,7 +554,7 @@ let base = {
   rootEtagMode: false, connected: false, surface: 'idle', configVersion: null
 };
 const draftState = { model: '', text: '', running: false, error: '' };
-const importState = { raw: '', preview: null, busy: false, error: '' };
+const importState = { preview: null, busy: false };
 const marketState = { page: 0, q: '', sort: 'top', more: false, loading: false, error: '' };
 const eventsState = { items: null, error: '', loading: false };
 
@@ -1240,15 +1242,22 @@ function refProblemTag(ref) {
   if (r.startsWith('group/')) {
     const id = normalizeGroupId(r);
     const g = configGroupById(id);
-    if (!g) return { text: '原值：组不存在', cls: 'bad' };
+    if (!g) return { text: importedRefProblem(r) || '原值：组不存在', cls: 'bad' };
     if (g.disabled === true) return { text: '原值：已停用', cls: 'off' };
     if (catalogAvailable() && !runtimeGroupIds().has(id)) return { text: '原值：运行未包含', cls: 'warn' };
     return null;
   }
+  if (importedRefProblem(r)) return { text: importedRefProblem(r), cls: 'bad' };
   if (catalogAvailable() && !catalogEntityModel(r)) return { text: '原值：目录未找到', cls: 'warn' };
   return null;
 }
-function appendRefProblem(container, ref) {
+function appendRefProblem(container, ref, valueEl, memberOnly) {
+  const problem = importedRefProblem(ref, memberOnly);
+  if (problem) {
+    if (valueEl) valueEl.classList.add('import-missing-ref');
+    container.appendChild(node('span', problem, 'tag bad'));
+    return;
+  }
   const p = refProblemTag(ref);
   if (!p) return;
   const t = node('span', p.text, 'tag ' + p.cls, { title: '既有引用状态：不会自动删除；可清除或重新选择，保存时由后端校验为准。' });
@@ -1523,11 +1532,11 @@ function buildPickerOptions(mode, effectiveConfig, catalog, ctx) {
   ctx = ctx || {};
   const groups = isObj(effectiveConfig) && Array.isArray(effectiveConfig.groups) ? effectiveConfig.groups.filter((g) => isObj(g) && typeof g.id === 'string' && g.id.trim()) : [];
   const editingID = ctx.editingID || '';
-  const targetMode = mode === 'manual_pick' || mode === 'rule_use' || mode === 'rule_more' || mode === 'pause_use';
+  const targetMode = mode === 'manual_pick' || mode === 'rule_use' || mode === 'pause_use';
   const graphExclusion = mode !== 'draft_model';
   const pickedFn = typeof ctx.picked === 'function' ? ctx.picked : () => false;
   const currentValue = typeof ctx.current === 'string' ? ctx.current : '';
-  const notes = [];
+  const notes = ctx.hint ? [String(ctx.hint)] : [];
   const sections = [];
   const modelOptions = catalogAvailable() || !graphExclusion ? entityPickerOptions() : [];
   if (graphExclusion && !catalogAvailable()) notes.push('模型目录不可用：暂时无法列出实体模型；已配置的路由组仍可选择。');
@@ -1593,6 +1602,9 @@ function buildPickerOptions(mode, effectiveConfig, catalog, ctx) {
       sections.push({ key: 'groups', title: '路由组', options: addGroups });
       sections.push({ key: 'models', title: '供应商/模型', options: addModels });
     }
+  } else if (mode === 'import_replace') {
+    sections.push({ key: 'groups', title: '路由组', options: groupOptions.map((o) => Object.assign({}, o)) });
+    sections.push({ key: 'models', title: '供应商/模型', options: addableModels });
   } else if (mode === 'classifier') {
     sections.push({ key: 'groups', title: '路由组', options: groupOptions.map((o) => Object.assign({}, o)) });
     sections.push({ key: 'models', title: '供应商/模型', options: addableModels });
@@ -1628,7 +1640,9 @@ function pickerOptionsContext() {
   if (!picker) return null;
   const spec = picker.spec;
   const ctx = typeof spec.getContext === 'function' ? spec.getContext() : {};
-  return buildPickerOptions(spec.mode, ctx.effectiveConfig || { groups: [] }, base.catalog, ctx);
+  const data = buildPickerOptions(spec.mode, ctx.effectiveConfig || { groups: [] }, base.catalog, ctx);
+  if (typeof spec.decorate === 'function') { try { spec.decorate(data, ctx); } catch (_) {} }
+  return data;
 }
 function optionMatchesQuery(opt, q) {
   if (!q) return true;
@@ -1686,7 +1700,7 @@ function renderPickerList() {
   const hintParts = [];
   if (picker.spec.hint) hintParts.push(picker.spec.hint);
   for (const n of notes) hintParts.push(n);
-  if (picker.spec.mode === 'manual_pick' || picker.spec.mode === 'rule_use' || picker.spec.mode === 'rule_more' || picker.spec.mode === 'pause_use') {
+  if (picker.spec.mode === 'manual_pick' || picker.spec.mode === 'rule_use' || picker.spec.mode === 'pause_use') {
     if (!hintParts.some((x) => x.includes('添加为成员并选用'))) hintParts.push('“当前组成员”直接选用；另一区会先添加为成员并选用（同一次草稿变更）。');
   }
   if (picker.spec.mode === 'classifier') hintParts.push('分类器可选择任意去环后的已保存可用路由组或模型，无需属于当前组成员。');
@@ -2092,8 +2106,7 @@ function duplicateGroup(groupId) {
 /* ===================== 编辑器状态与生命周期 ===================== */
 function makePreviewState() {
   return {
-    seq: 0, controller: null, timer: null, status: 'idle', result: null, resultMode: '', error: null,
-    lastValid: null, lastValidMeta: null, errorStaleVisible: false, mode: 'preview',
+    seq: 0, controller: null, timer: null, status: 'idle', result: null, error: null, mode: 'preview',
     sample: { message: '', lastText: '', images: false, at: '', tokens: '', effort: '', agent: '', folder: '', systemText: '', protocol: '', decisions: {}, holdingEnabled: false, holdModel: '', holdProvider: '', holdAuth: '', holdPath: '' },
     sampleOpen: false
   };
@@ -2103,7 +2116,7 @@ function makeEditorState(mode, groupId, draft, baseOriginal, source) {
     mode, groupId, draft, baseOriginal, latest: null, initialCanonical: '',
     issues: [], showIssues: false, conflict: false, conflictMessage: '', epoch: ++editorSeq, source,
     bindingOpen: new WeakSet(), convertedFromString: new WeakSet(),
-    fieldErrors: new Map(), advOpen: true, preview: makePreviewState(),
+    fieldErrors: new Map(), advOpen: false, preview: makePreviewState(),
     saveState: { text: '', cls: '' }, pendingFocus: '', lastPreviewKey: ''
   };
 }
@@ -2122,7 +2135,7 @@ function openEditor(mode, opts) {
   let draft, groupId = opts.groupId || '', baseOriginal = null;
   if (mode === 'new') {
     if (opts.prefill && isObj(opts.prefill)) {
-      draft = cleanDraftGroup(clone(opts.prefill));
+      draft = opts.source === 'import' ? clone(opts.prefill) : cleanDraftGroup(clone(opts.prefill));
       draft.id = draft.id ? String(draft.id) : uniqueGroupId('draft');
       if (!/^[A-Za-z0-9._-]+$/.test(draft.id) || (base.config.groups || []).some((x) => isObj(x) && x.id === draft.id)) draft.id = uniqueGroupId('draft');
       if (!Array.isArray(draft.members)) draft.members = [];
@@ -2140,7 +2153,10 @@ function openEditor(mode, opts) {
     if (!Array.isArray(draft.rules)) draft.rules = [];
     ed = makeEditorState('edit', groupId, draft, clone(g), 'edit');
   }
-  ed.initialCanonical = stableStringify(cleanDraftGroup(draft));
+  if (ed.source === 'import') {
+    ed.showIssues = true;
+    ed.advOpen = !!importedRefProblem(draft.pick, true);
+  } else ed.initialCanonical = stableStringify(cleanDraftGroup(draft));
   ed.latest = currentBaseGroup(ed.groupId, ed.mode);
   ed.draftJson = clone(draft);
   renderAll();
@@ -2216,7 +2232,7 @@ function buildEditorElement() {
   const head = node('div', '', 'ed-head');
   const left = node('div');
   let titleText = '编辑路由组';
-  if (ed.mode === 'new') titleText = ed.source === 'draft' ? '模型起草草稿（未保存）' : ed.source === 'copy' ? '复制路由组（未保存）' : '新建路由组';
+  if (ed.mode === 'new') titleText = ed.source === 'draft' ? '模型起草草稿（未保存）' : ed.source === 'copy' ? '复制路由组（未保存）' : ed.source === 'import' ? '新建路由组（导入草稿）' : '新建路由组';
   const titleRow = node('div', '','row');
   titleRow.style.alignItems = 'baseline';
   titleRow.appendChild(node('h3', titleText));
@@ -2247,6 +2263,7 @@ function buildEditorElement() {
 
   root.appendChild(buildBasicSection());
   root.appendChild(buildMembersSection());
+  root.appendChild(buildRoutingSection());
   root.appendChild(buildRulesSection());
   root.appendChild(buildClassifiersSection());
   root.appendChild(buildAdvancedSection());
@@ -2255,7 +2272,7 @@ function buildEditorElement() {
   renderIssuesInto(root);
   applyIssueAttributes(root);
   refreshDirtyAfterBuild(root);
-  if (ed.advOpen !== false) scheduleEditorPreview();
+  if (ed.advOpen) scheduleEditorPreview();
   return root;
 }
 function refreshDirtyAfterBuild(root) {
@@ -2435,7 +2452,7 @@ function memberListSection() {
   const head = node('div', '', 'ed-section-head');
   const left = node('div');
   left.appendChild(node('h4', '成员'));
-  left.appendChild(node('p', '按顺序尝试（权重/手动等策略在高级设置中）。组引用写作 group/<id>，不会展开或复制其成员；同一模型的不同账号绑定保留为独立成员行。', 'hint'));
+  left.appendChild(node('p', '按顺序尝试；路由方式（顺序优先/轮询/权重分配/手动选择）在下方“路由方式”里改。组引用写作 group/<id>，不会展开或复制其成员；同一模型的不同账号绑定保留为独立成员行。', 'hint'));
   head.appendChild(left);
   const add = btn('＋ 添加成员', '', (ev) => openMemberPicker(ev.currentTarget), { 'aria-haspopup': 'dialog', dataset: { focusKey: 'add-member' } });
   head.appendChild(add);
@@ -2466,8 +2483,15 @@ function buildMemberRow(i) {
   const title = node('div', '', 'mrow-title');
   title.appendChild(node('span', isGroup ? '组' : '模型', 'tag plain'));
   title.appendChild(node('span', info.label || ref || '（空引用）', 'mname'));
-  title.appendChild(node('code', ref || '（空）', 'ref'));
-  if (tag.text && tag.cls !== 'plain') title.appendChild(node('span', tag.text, 'tag ' + tag.cls));
+  const refEl = node('code', ref || '（空）', 'ref');
+  title.appendChild(refEl);
+  const canReplace = !!importedRefProblem(ref);
+  if (canReplace) {
+    refEl.classList.add('import-missing-ref');
+    title.appendChild(node('span', importedRefProblem(ref), 'tag bad'));
+    title.appendChild(btn('替换', 'tiny', (ev) => openImportReplacement(ev.currentTarget, ref, '替换缺失成员', '同时替换规则和手动目标中的此引用；已是成员的目标会保留其位置和设置。', (value) => replaceImportedMember(i, value)), { dataset: { path: 'members[' + i + ']', focusKey: 'mem-replace-' + i } }));
+  }
+  else if (tag.text && tag.cls !== 'plain') title.appendChild(node('span', tag.text, 'tag ' + tag.cls));
   if (memberDisabled(m)) title.appendChild(node('span', '成员已停用', 'tag off'));
   main.appendChild(title);
   const metaBits = [];
@@ -2715,52 +2739,163 @@ function openMemberPicker(trigger) {
   }, trigger);
 }
 
+function openImportReplacement(trigger, current, title, hint, replace) {
+  openPicker({
+    mode: 'import_replace', title, hint,
+    getContext: () => ({ effectiveConfig: { groups: effectiveGroupsForGraph() }, editingID: editingGraphId(), current }),
+    onPick: (opt) => {
+      replace(opt.value);
+      ed.issues = [];
+      ed.showIssues = true;
+      renderEditor();
+      onDraftInputChanged();
+    }
+  }, trigger);
+}
+function replaceImportedMember(i, value) {
+  const members = ed.draft.members;
+  const old = memberRefOf(members[i]);
+  const rewrite = (ref) => typeof ref === 'string' && ref.trim() === old ? value : ref;
+  if (collectionHasRef(members, value)) {
+    ed.draft.members = members.filter((m) => memberRefOf(m) !== old);
+  } else {
+    ed.draft.members = members.map((m) => {
+      if (memberRefOf(m) !== old) return m;
+      if (!isObj(m)) return value;
+      const next = { ...m, model: value };
+      delete next.group;
+      delete next.provider;
+      delete next.auth_id;
+      return next;
+    });
+  }
+  if (ed.draft.pick) ed.draft.pick = rewrite(ed.draft.pick);
+  for (const r of ed.draft.rules) {
+    if (!isObj(r)) continue;
+    if (r.use) r.use = rewrite(r.use);
+    if (Array.isArray(r.more)) r.more = r.more.map(rewrite);
+  }
+}
+
 /* ===================== 目标/规则/分类器选择 ===================== */
 function ensureMemberForTarget(opt) {
   const ref = opt.value;
   if (!ref) return;
   if (!collectionHasRef(ed.draft.members, ref)) ed.draft.members.push(ref);
 }
-function openRuleTargetPicker(ruleIndex, field, mode, trigger, moreIndex) {
+function openPauseTargetPicker(ruleIndex, trigger) {
   if (!ed) return;
   const rule = ed.draft.rules[ruleIndex];
   if (!isObj(rule)) return;
-  const current = field === 'use' ? (rule.use || '') : (moreIndex !== undefined ? ((Array.isArray(rule.more) && rule.more[moreIndex]) || '') : '');
+  const current = typeof rule.use === 'string' ? rule.use : '';
   openPicker({
-    mode, title: mode === 'pause_use' ? '选择要暂停的成员' : (field === 'more' || moreIndex !== undefined ? '选择后备成员' : '选择首选成员'),
-    isPickedValue: (v) => field === 'more' ? (Array.isArray(rule.more) && rule.more.includes(v)) : (v === current),
+    mode: 'pause_use', title: '选择要暂停的成员',
+    isPickedValue: (v) => v === current,
     getContext: () => ({
       effectiveConfig: { groups: effectiveGroupsForGraph() }, editingID: editingGraphId(), draftGroup: ed.draft,
       current,
-      picked: (v) => {
-        if (field === 'more') return Array.isArray(rule.more) && rule.more.includes(v);
-        return false;
-      }
+      picked: () => false
     }),
     onPick: (opt) => {
       const ref = opt.value;
       if (!ref) return;
-      if (field === 'more') {
-        rule.more = Array.isArray(rule.more) ? rule.more.slice() : [];
-        if (moreIndex !== undefined) {
-          ensureMemberForTarget(opt);
-          rule.more[moreIndex] = ref;
-          renderEditor('rule-' + ruleIndex + '-more-' + moreIndex);
-        } else {
-          if (rule.more.includes(ref)) { setStatus('该成员已在规则后备列表中，未重复入链。', 'warn'); return; }
-          ensureMemberForTarget(opt);
-          rule.more.push(ref);
-          renderEditor('rule-' + ruleIndex + '-more-add');
-        }
-      } else {
-        ensureMemberForTarget(opt);
-        rule.use = ref;
-        renderEditor('rule-' + ruleIndex + '-use');
-      }
+      ensureMemberForTarget(opt);
+      rule.use = ref;
       ed.showIssues = true;
+      renderEditor('rule-' + ruleIndex + '-use');
       onDraftInputChanged();
     }
   }, trigger);
+}
+/* 规则目标链：use（第一个）+ more（其余），与 Magpie 的 use=a,b 同义 */
+function ruleChainOf(rule) {
+  const out = [];
+  if (!isObj(rule)) return out;
+  const use = typeof rule.use === 'string' ? rule.use.trim() : '';
+  if (use) out.push(use);
+  const more = Array.isArray(rule.more) ? rule.more : [];
+  for (const m of more) {
+    const ref = typeof m === 'string' ? m.trim() : '';
+    if (ref && !out.includes(ref)) out.push(ref);
+  }
+  return out;
+}
+function setRuleChain(rule, chain) {
+  const clean = [];
+  for (const c of (Array.isArray(chain) ? chain : [])) {
+    const ref = typeof c === 'string' ? c.trim() : '';
+    if (ref && !clean.includes(ref)) clean.push(ref);
+  }
+  if (clean.length) rule.use = clean[0]; else delete rule.use;
+  if (clean.length > 1) rule.more = clean.slice(1); else delete rule.more;
+  return clean;
+}
+function openRuleChainPicker(ruleIndex, trigger) {
+  if (!ed) return;
+  const rule = ed.draft.rules[ruleIndex];
+  if (!isObj(rule)) return;
+  openPicker({
+    mode: 'rule_use', multi: true, title: '选择规则目标（可多选）',
+    hint: '勾选多个模型即按勾选先后组成目标链；再次点击已选模型可从链中移除。',
+    isPickedValue: (v) => ruleChainOf(rule).includes(v),
+    pickedCount: () => ruleChainOf(rule).length,
+    getContext: () => ({
+      effectiveConfig: { groups: effectiveGroupsForGraph() }, editingID: editingGraphId(), draftGroup: ed.draft,
+      current: '',
+      picked: (v) => ruleChainOf(rule).includes(v)
+    }),
+    decorate: (data) => {
+      const chain = ruleChainOf(rule);
+      if (!chain.length) return;
+      for (const section of (data.sections || [])) {
+        for (const opt of (section.options || [])) {
+          const at = chain.indexOf(opt.value);
+          if (at < 0) continue;
+          opt.detail = (opt.detail || opt.value) + ' · 目标链第 ' + (at + 1) + ' 位';
+          opt.note = '已选（再次点击移除）';
+        }
+      }
+    },
+    onPick: (opt) => {
+      const ref = opt.value;
+      if (!ref) return;
+      const chain = ruleChainOf(rule);
+      const at = chain.indexOf(ref);
+      if (at >= 0) {
+        chain.splice(at, 1);
+        setRuleChain(rule, chain);
+        setStatus('已从目标链移除 ' + ref + '；该成员仍保留在成员列表里。', 'warn');
+      } else {
+        ensureMemberForTarget(opt);
+        chain.push(ref);
+        setRuleChain(rule, chain);
+        setStatus('已把 ' + ref + ' 加入目标链第 ' + chain.length + ' 位。', 'ok');
+      }
+      ed.showIssues = true;
+      renderEditor('rule-' + ruleIndex + '-chain-add');
+      onDraftInputChanged();
+    }
+  }, trigger);
+}
+function moveRuleChain(i, j, dir) {
+  const r = ed.draft.rules[i]; if (!isObj(r)) return;
+  const chain = ruleChainOf(r);
+  const k = j + dir;
+  if (k < 0 || k >= chain.length) return;
+  const tmp = chain[j]; chain[j] = chain[k]; chain[k] = tmp;
+  setRuleChain(r, chain);
+  renderEditor('rule-' + i + '-chain-' + k);
+  onDraftInputChanged();
+}
+function removeRuleChainAt(i, j) {
+  const r = ed.draft.rules[i]; if (!isObj(r)) return;
+  const chain = ruleChainOf(r);
+  if (j < 0 || j >= chain.length) return;
+  chain.splice(j, 1);
+  setRuleChain(r, chain);
+  ed.showIssues = true;
+  renderEditor('rule-' + i + '-chain-add');
+  onDraftInputChanged();
 }
 function openManualPickPicker(trigger) {
   if (!ed) return;
@@ -2890,21 +3025,6 @@ function removeRuleWhere(i, wi) {
   renderEditor('rule-' + i + '-add-cond');
   onDraftInputChanged();
 }
-function moveRuleMore(i, j, dir) {
-  const r = ed.draft.rules[i]; if (!isObj(r) || !Array.isArray(r.more)) return;
-  const k = j + dir; if (k < 0 || k >= r.more.length) return;
-  const tmp = r.more[j]; r.more[j] = r.more[k]; r.more[k] = tmp;
-  renderEditor('rule-' + i + '-more-' + k);
-  onDraftInputChanged();
-}
-function removeRuleMore(i, j) {
-  const r = ed.draft.rules[i]; if (!isObj(r) || !Array.isArray(r.more)) return;
-  r.more.splice(j, 1);
-  if (!r.more.length) delete r.more;
-  ed.showIssues = true;
-  renderEditor('rule-' + i + '-more-add');
-  onDraftInputChanged();
-}
 function removeUnknownKey(obj, key, focusKey) {
   if (!isObj(obj)) return;
   if (!confirm('确定移除未识别字段“' + key + '”？该字段的配置内容将被丢弃。')) return;
@@ -2918,7 +3038,7 @@ function buildRulesSection() {
   const head = node('div', '', 'ed-section-head');
   const left = node('div');
   left.appendChild(node('h4', '规则'));
-  left.appendChild(node('p', '按编辑器顺序检查；首条命中规则的“优先使用 → 失败后使用”优先，之后同样命中的规则接续，最后才是常规策略。暂停规则在时段内把目标从候选剔除。', 'hint'));
+  left.appendChild(node('p', '按编辑器顺序检查；首条命中规则的目标链（优先使用 → 后备）优先，之后同样命中的规则接续，最后才是常规策略。每条规则的目标可一次多选，链内顺序即尝试顺序。暂停规则在时段内把目标从候选剔除。', 'hint'));
   head.appendChild(left);
   const addActions = node('div', '', 'actions');
   addActions.appendChild(btn('＋ 添加规则', '', addRule, { dataset: { focusKey: 'add-rule' } }));
@@ -3038,9 +3158,9 @@ function buildPauseRuleBody(r, i) {
   target.appendChild(node('span', '暂停成员', 'target-label'));
   const pickBtn = node('button', '', 'pick-btn', { type: 'button', 'aria-haspopup': 'dialog', dataset: { path: 'rules[' + i + '].use', focusKey: 'rule-' + i + '-use' } });
   pickBtn.appendChild(node('span', r.use ? refDisplayText(r.use) : '选择成员', r.use ? 'pick-value' : 'pick-value hint'));
-  pickBtn.addEventListener('click', (ev) => openRuleTargetPicker(i, 'use', 'pause_use', ev.currentTarget));
+  pickBtn.addEventListener('click', (ev) => openPauseTargetPicker(i, ev.currentTarget));
   target.appendChild(pickBtn);
-  appendRefProblem(target, r.use);
+  appendRefProblem(target, r.use, pickBtn.firstChild, true);
   if (r.use) target.appendChild(btn('清除', 'tiny', () => { delete r.use; ed.showIssues = true; renderEditor('rule-' + i + '-use'); onDraftInputChanged(); }, { dataset: { focusKey: 'rule-' + i + '-use-clear' } }));
   if (isObj(r.time)) target.appendChild(node('span', '窗口内被排除；不影响已在输出的流。', 'hint'));
   frag.appendChild(target);
@@ -3165,39 +3285,39 @@ function buildPreferRuleBody(r, i) {
   reasonBlock.appendChild(node('p', '请求等级条件表示“至少”；未知或不支持时原样透传，不声称已改写。', 'hint'));
   frag.appendChild(reasonBlock);
 
-  // target
+  // target: an ordered chain of models, many at a time (use first, then more)
   const targetBlock = node('div', '', 'cond-block');
-  const tRow = node('div', '', 'target-row');
-  tRow.appendChild(node('span', '优先使用', 'target-label'));
-  const useBtn = node('button', '', 'pick-btn', { type: 'button', 'aria-haspopup': 'dialog', dataset: { path: 'rules[' + i + '].use', focusKey: 'rule-' + i + '-use' } });
-  useBtn.appendChild(node('span', r.use ? refDisplayText(r.use) : '选择成员', r.use ? 'pick-value' : 'pick-value hint'));
-  useBtn.addEventListener('click', (ev) => openRuleTargetPicker(i, 'use', 'rule_use', ev.currentTarget));
-  tRow.appendChild(useBtn);
-  appendRefProblem(tRow, r.use);
-  if (r.use) tRow.appendChild(btn('清除', 'tiny', () => { delete r.use; ed.showIssues = true; renderEditor('rule-' + i + '-use'); onDraftInputChanged(); }, { dataset: { focusKey: 'rule-' + i + '-use-clear' } }));
-  tRow.appendChild(node('span', '只从当前组成员选择；另一区可“添加为成员并选用”；既有失效引用只标记不自动删除。', 'hint'));
-  targetBlock.appendChild(tRow);
-  const moreHead = node('div', '', 'target-row');
-  moreHead.appendChild(node('span', '失败后使用（按顺序）', 'target-label'));
-  moreHead.appendChild(btn('＋ 添加后备成员', 'tiny', (ev) => openRuleTargetPicker(i, 'more', 'rule_more', ev.currentTarget), { dataset: { focusKey: 'rule-' + i + '-more-add' } }));
-  targetBlock.appendChild(moreHead);
-  const more = Array.isArray(r.more) ? r.more : [];
-  if (!more.length) targetBlock.appendChild(node('p', '没有后备成员。后备只在可回退失败时尝试，不会重复入链。', 'hint'));
-  const moreList = node('div', '', 'more-list');
-  more.forEach((x, j) => {
+  const chainHead = node('div', '', 'target-row');
+  chainHead.appendChild(node('span', '目标链（按顺序，可多选）', 'target-label'));
+  chainHead.appendChild(btn('＋ 添加模型（可多选）', 'tiny', (ev) => openRuleChainPicker(i, ev.currentTarget), { dataset: { focusKey: 'rule-' + i + '-chain-add' } }));
+  targetBlock.appendChild(chainHead);
+  const chain = ruleChainOf(r);
+  if (!chain.length) targetBlock.appendChild(node('p', '还没有目标模型。规则命中后按目标链顺序尝试：第一个“优先使用”，失败或不可用时依次用后面的模型。', 'hint'));
+  const chainList = node('div', '', 'more-list');
+  chain.forEach((x, j) => {
     const row = node('div', '', 'more-row');
-    row.appendChild(node('span', '后备 ' + (j + 1), 'hint'));
-    const pick = node('button', '', 'pick-btn', { type: 'button', 'aria-haspopup': 'dialog', dataset: { path: 'rules[' + i + '].more[' + j + ']', focusKey: 'rule-' + i + '-more-' + j } });
-    pick.appendChild(node('span', x ? refDisplayText(x) : '选择成员', x ? 'pick-value' : 'pick-value hint'));
-    pick.addEventListener('click', (ev) => openRuleTargetPicker(i, 'more', 'rule_more', ev.currentTarget, j));
-    row.appendChild(pick);
-    appendRefProblem(row, x);
-    row.appendChild(btn('↑', 'tiny', () => moveRuleMore(i, j, -1), { disabled: j === 0, 'aria-label': '上移后备 ' + (j + 1), dataset: { focusKey: 'rule-' + i + '-more-' + j + '-up' } }));
-    row.appendChild(btn('↓', 'tiny', () => moveRuleMore(i, j, 1), { disabled: j === more.length - 1, 'aria-label': '下移后备 ' + (j + 1), dataset: { focusKey: 'rule-' + i + '-more-' + j + '-down' } }));
-    row.appendChild(btn('移除', 'tiny', () => removeRuleMore(i, j), { dataset: { focusKey: 'rule-' + i + '-more-' + j + '-remove' } }));
-    moreList.appendChild(row);
+    row.appendChild(node('span', j === 0 ? '优先使用' : '后备 ' + j, 'hint'));
+    const refEl = node('span', refDisplayText(x), 'ref');
+    row.appendChild(refEl);
+    appendRefProblem(row, x, refEl, true);
+    if (importedRefProblem(x, true)) {
+      const primary = typeof r.use === 'string' && r.use.trim() === x;
+      const moreIndex = primary ? -1 : r.more.findIndex((ref) => typeof ref === 'string' && ref.trim() === x);
+      const path = 'rules[' + i + ']' + (primary ? '.use' : '.more[' + moreIndex + ']');
+      row.appendChild(btn('替换目标', 'tiny', (ev) => {
+        openImportReplacement(ev.currentTarget, x, '替换规则目标', '必要时先添加为组成员；只替换这一个目标，不修改规则条件和目标顺序。', (value) => {
+          ensureMemberForTarget({ value });
+          if (primary) r.use = value; else r.more[moreIndex] = value;
+        });
+      }, { dataset: { path, focusKey: 'rule-' + i + '-replace-' + j } }));
+    }
+    row.appendChild(btn('↑', 'tiny', () => moveRuleChain(i, j, -1), { disabled: j === 0, 'aria-label': '上移目标 ' + (j + 1), dataset: { focusKey: 'rule-' + i + '-chain-' + j + '-up' } }));
+    row.appendChild(btn('↓', 'tiny', () => moveRuleChain(i, j, 1), { disabled: j === chain.length - 1, 'aria-label': '下移目标 ' + (j + 1), dataset: { focusKey: 'rule-' + i + '-chain-' + j + '-down' } }));
+    row.appendChild(btn('移除', 'tiny', () => removeRuleChainAt(i, j), { dataset: { focusKey: 'rule-' + i + '-chain-' + j + '-remove' } }));
+    chainList.appendChild(row);
   });
-  if (more.length) targetBlock.appendChild(moreList);
+  if (chain.length) targetBlock.appendChild(chainList);
+  targetBlock.appendChild(node('span', '添加时可一次勾选多个模型；勾选先后即尝试先后，保存为 use（第一个）与 more（其余）。移除目标不会把该成员从成员列表删掉。', 'hint'));
   frag.appendChild(targetBlock);
 
   // unknown rule fields
@@ -3318,7 +3438,7 @@ function buildClassifiersSection() {
     pickBtn.appendChild(node('span', info || (item.primary ? '选择主分类器' : '选择后备分类器 ' + idx), info ? 'pick-value' : 'pick-value hint'));
     pickBtn.addEventListener('click', (ev) => openClassifierPicker(idx, ev.currentTarget));
     row.appendChild(pickBtn);
-    appendRefProblem(row, item.value);
+    appendRefProblem(row, item.value, pickBtn.firstChild);
     if (rows.length > 1) {
       row.appendChild(btn('↑', 'tiny', () => moveClassifier(idx, -1), { disabled: idx === 0, 'aria-label': '上移分类器 ' + (idx + 1), dataset: { focusKey: 'cls-up-' + idx } }));
       row.appendChild(btn('↓', 'tiny', () => moveClassifier(idx, 1), { disabled: idx === rows.length - 1, 'aria-label': '下移分类器 ' + (idx + 1), dataset: { focusKey: 'cls-down-' + idx } }));
@@ -3340,25 +3460,31 @@ function advBlock(title) {
   return b;
 }
 function buildAdvancedSection() {
-  const details = node('details', '', 'advanced');
-  details.open = ed.advOpen !== false;
-  details.appendChild(node('summary', '高级设置（路由方式、手动选择、推理、分类提示词、路由预览与模拟）'));
-  details.addEventListener('toggle', () => {
-    if (!ed) return;
-    ed.advOpen = details.open;
-    if (!details.open) cancelEditorPreview();
-    else scheduleEditorPreview();
-  });
-  details.appendChild(buildRoutingBlock());
-  details.appendChild(buildManualPickBlock());
-  details.appendChild(buildPreservedFieldsBlock());
-  details.appendChild(buildEffortBlock());
-  details.appendChild(buildPromptBlock());
-  details.appendChild(buildPreviewBlock());
-  return details;
+  const editor = ed;
+  const panel = node('div', '', 'advanced');
+  const fields = node('div', '', 'advanced-fields', { id: uniqueDomId('advanced-fields') });
+  fields.hidden = !editor.advOpen;
+  const toggle = btn('高级设置（手动选择、推理、分类提示词、路由预览与模拟）', 'advanced-toggle', () => {
+    if (ed !== editor || !toggle.isConnected) return;
+    // Store the state before any render can replace the editor DOM.
+    editor.advOpen = !editor.advOpen;
+    fields.hidden = !editor.advOpen;
+    toggle.setAttribute('aria-expanded', String(editor.advOpen));
+    if (editor.advOpen) scheduleEditorPreview();
+    else cancelEditorPreview();
+  }, { 'aria-expanded': String(editor.advOpen), 'aria-controls': fields.id, dataset: { focusKey: 'advanced-toggle' } });
+  fields.append(buildManualPickBlock(), buildPreservedFieldsBlock(), buildEffortBlock(), buildPromptBlock(), buildPreviewBlock());
+  panel.append(toggle, fields);
+  return panel;
 }
-function buildRoutingBlock() {
-  const block = advBlock('路由方式（策略）');
+function buildRoutingSection() {
+  const block = node('div', '', 'ed-section');
+  const head = node('div', '', 'ed-section-head');
+  const headLeft = node('div');
+  headLeft.appendChild(node('h4', '路由方式'));
+  headLeft.appendChild(node('p', '决定没有规则命中时成员被尝试的顺序。默认“顺序优先”：按成员列表从上到下尝试，失败或不可用时换下一个；可随时改成轮询、权重分配或手动选择。', 'hint'));
+  head.appendChild(headLeft);
+  block.appendChild(head);
   const list = node('div', '', 'radio-list');
   const current = ed.draft.routing || 'order';
   for (const key of Object.keys(ROUTING_LABELS)) {
@@ -3406,7 +3532,7 @@ function buildManualPickBlock() {
   else pickBtn.appendChild(node('span', '默认（首个可用成员' + (eff ? '：' + refDisplayText(eff) : '：无') + '）', 'pick-value hint'));
   pickBtn.addEventListener('click', (ev) => openManualPickPicker(ev.currentTarget));
   row.appendChild(pickBtn);
-  appendRefProblem(row, explicit);
+  appendRefProblem(row, explicit, pickBtn.firstChild, true);
   if (explicit) {
     row.appendChild(btn('清除（使用默认）', 'tiny', () => {
       delete ed.draft.pick;
@@ -3657,8 +3783,12 @@ function checkRefInMembers(ref, path, label, add) {
     if (gid === g) { add(path, 'group_cycle', label + '不能引用当前组自身。'); return; }
     if (!(base.config.groups || []).some((x) => isObj(x) && x.id === gid)) { add(path, 'unknown_group', label + '引用了不存在的路由组 ' + r + '。'); return; }
   }
+  validateImportedModelRef(r, path, add);
   const refs = (Array.isArray(ed.draft.members) ? ed.draft.members : []).map(memberRefOf).filter(Boolean);
   if (!refs.includes(r)) add(path, 'not_member', label + '必须是当前组成员（' + r + ' 不在成员中）；可先在成员中添加。');
+}
+function validateImportedModelRef(ref, path, add) {
+  if (!isGroupRefString(ref) && importedRefProblem(ref)) add(path, 'missing_model', '当前 CPA 缺少模型 ' + ref + '，请重新选择。');
 }
 function validateEditorLocal() {
   const issues = [];
@@ -3684,6 +3814,7 @@ function validateEditorLocal() {
     const ref = memberRefOf(m);
     if (!ref) add(p, 'invalid_member', '成员引用不能为空。');
     if (ref) memberRefs.add(ref);
+    validateImportedModelRef(ref, p, add);
     if (typeof m === 'string') {
       if (m.trim().startsWith('group/')) {
         const gid = normalizeGroupId(m);
@@ -3709,6 +3840,7 @@ function validateEditorLocal() {
   // manual pick
   if (g.pick !== undefined && typeof g.pick !== 'string') add('pick', 'invalid_pick', '手动目标必须是字符串引用。');
   else if (typeof g.pick === 'string' && g.pick.trim() && !memberRefs.has(g.pick.trim())) add('pick', 'invalid_pick', '手动目标 ' + g.pick.trim() + ' 不在当前成员中，请重新选择或清除后确认默认值。');
+  validateImportedModelRef(g.pick, 'pick', add);
   // rules
   const rules = Array.isArray(g.rules) ? g.rules : [];
   rules.forEach((r, ri) => {
@@ -3754,10 +3886,14 @@ function validateEditorLocal() {
   // classifiers
   const clsList = [g.classifier || ''].concat(Array.isArray(g.classifierMore) ? g.classifierMore : []).map((x) => String(x || '').trim());
   const nonEmpty = clsList.filter(Boolean);
-  if (!clsList[0] && nonEmpty.length > 1) add('classifier', 'missing_primary', '没有主分类器但存在后备分类器，请设置主分类器或移除后备。');
+  if (!clsList[0]) {
+    if (ed.source === 'import' && rules.some((r) => isObj(r) && typeof r.intent === 'string' && r.intent.trim())) add('classifier', 'missing_primary', '意图规则需要主分类器，请选择一个模型或路由组。');
+    else if (nonEmpty.length) add('classifier', 'missing_primary', '没有主分类器但存在后备分类器，请设置主分类器或移除后备。');
+  }
   clsList.forEach((ref, i) => {
     if (!ref) return;
     const path = i === 0 ? 'classifier' : 'classifierMore[' + (i - 1) + ']';
+    validateImportedModelRef(ref, path, add);
     if (ref.startsWith('group/')) {
       const gid = normalizeGroupId(ref);
       if (!gid || !(base.config.groups || []).some((x) => isObj(x) && x.id === gid)) add(path, 'unknown_group', '分类器引用了不存在的路由组 ' + ref + '。');
@@ -3878,9 +4014,11 @@ function sampleDecisionGroups(draftGroup) {
 }
 function buildSampleFields(state, draftGroup) {
   const s = state.sample;
+  const fields = node('div');
+  const basic = node('div', '', 'sample-grid');
   const details = node('details', '', 'sample-fields');
   details.open = !!state.sampleOpen;
-  details.appendChild(node('summary', '模拟样本（可选：文本 / 图片 / 意图决策 / 时段 / 会话保持）'));
+  details.appendChild(node('summary', '更多模拟条件'));
   details.addEventListener('toggle', () => { state.sampleOpen = details.open; });
   const grid = node('div', '', 'sample-grid');
   const mkField = (labelText, control, wide) => {
@@ -3896,8 +4034,8 @@ function buildSampleFields(state, draftGroup) {
     inp.addEventListener('input', () => { s[key] = inp.value; });
     return inp;
   };
-  const msg = textInput('message', '例如：写单元测试');
-  grid.appendChild(mkField('最后一条用户消息文本（message）', msg, true));
+  const msg = textInput('message', '例如：帮我分析这个 bug 成因并修复');
+  basic.appendChild(mkField('最后一条用户消息文本（message）', msg, true));
   const lastInp = textInput('lastText', '可选；留空且填写了用户消息时，自动用该消息作为最后用户文本块');
   grid.appendChild(mkField('最后用户文本块（last，可多行）', lastInp));
   const imgWrap = node('label', '', 'radio-opt');
@@ -3918,7 +4056,7 @@ function buildSampleFields(state, draftGroup) {
   for (const v of EFFORT_SAMPLE_VALUES) eff.appendChild(node('option', v, '', { value: v }));
   eff.value = s.effort || '';
   eff.addEventListener('change', () => { s.effort = eff.value; });
-  grid.appendChild(mkField('请求推理等级（effort）', eff));
+  basic.appendChild(mkField('请求推理等级（effort，可选）', eff));
   const proto = node('select', '', '', {});
   proto.appendChild(node('option', '未提供（不猜测协议）', '', { value: '' }));
   for (const p of SAMPLE_PROTOCOLS) proto.appendChild(node('option', p, '', { value: p }));
@@ -3937,7 +4075,7 @@ function buildSampleFields(state, draftGroup) {
   if (groupsForDecisions.length) {
     const decWrap = node('div', '', 'field wide');
     decWrap.appendChild(node('label', '模拟分类输出（decisions，可选）'));
-    decWrap.appendChild(node('p', '“明确无匹配”会发送空字符串 intent；“未提供”不发送，用于观察待分类/未决意图。不调用真实分类器。', 'hint'));
+    decWrap.appendChild(node('p', '手填结果优先。“未提供”时，可用配置里的分类器判断意图。“明确无匹配”会跳过该组的意图规则。', 'hint'));
     for (const g of groupsForDecisions) {
       const row = node('div', '', 'decision-row');
       row.appendChild(node('code', g.ref + (g.label && g.label !== g.ref ? ' · ' + g.label : ''), 'ref'));
@@ -3990,16 +4128,16 @@ function buildSampleFields(state, draftGroup) {
     holdField.appendChild(hg);
     holdField.appendChild(node('p', 'holding 的 model/provider/auth_id/path 均必填；path 必须包含根组 group/<id>。目标不可达时后端会给出 strict_target_unavailable 或“失效可回退”结果。', 'hint'));
   }
-  holdField.appendChild(node('p', '模拟不会发送真实请求；样例消息不进入常规记录、不写入真实事件/缓存/排序状态。', 'hint'));
   grid.appendChild(holdField);
   details.appendChild(grid);
-  return details;
+  fields.append(basic, details);
+  return fields;
 }
 function renderEditorPreviewOrCard() {
   if (ed) updateEditorPreviewDom();
   if (cardPv) { rebuildCardPreviewBody(); }
 }
-function buildSampleFromState(s, draftGroup, rootId) {
+function buildSampleFromState(s, rootId) {
   const sample = {};
   const msg = String(s.message || '').trim();
   if (msg) sample.message = msg;
@@ -4067,11 +4205,26 @@ function previewSection(title) {
   sec.appendChild(node('h6', title));
   return sec;
 }
-function buildPreviewError(err, opts) {
+function previewModeLabel(mode) {
+  if (mode === 'classify') return '分类器测试';
+  return mode === 'simulate' ? '手动模拟' : '预览';
+}
+function addPlanSample(body, state, rootId) {
+  if (state.mode === 'preview') return '';
+  const { sample, error } = buildSampleFromState(state.sample, rootId);
+  if (error) return error;
+  if (state.mode === 'classify') {
+    if (!sample.message && !sample.last && !sample.images) return '请填写样本文本，或在更多模拟条件中标记包含图片。';
+    body.classify = true;
+  }
+  body.sample = sample;
+  return '';
+}
+function buildPreviewError(err) {
   const box = node('div', '', 'pv-error', { role: 'alert' });
   let prefix = '请求失败：';
   const status = err && err.status ? err.status : 0;
-  if (status === 422) prefix = '草稿无效，未生成候选：';
+  if (status === 422) prefix = '无法生成候选：';
   else if (status === 400) prefix = '请求内容无效：';
   else if (status === 404) prefix = '找不到路由组：';
   else if (status === 503) prefix = '插件尚未配置：';
@@ -4084,29 +4237,27 @@ function buildPreviewError(err, opts) {
     for (const it of issues.slice(0, 60)) ul.appendChild(node('li', (it.path ? it.path + '：' : '') + (it.message || it.code || '无效') + (it.code && it.message ? '（' + it.code + '）' : '')));
     box.appendChild(ul);
   }
-  if (opts && opts.staleShown) box.appendChild(node('div', '下方保留“上次有效结果”仅供对照，不覆盖当前草稿；请修正后再刷新。', 'hint'));
   return box;
 }
-function renderPreviewResult(container, res, opts) {
-  opts = opts || {};
+function renderPreviewResult(container, res, mode) {
   if (!isObj(res)) { container.appendChild(node('div', '预览响应格式无法识别。', 'pv-error')); return; }
   const wrap = node('div', '', 'pv-result');
-  if (opts.stale) wrap.classList.add('pv-stale');
-  if (opts.stale) wrap.appendChild(node('span', '上次有效结果（可能已过时）', 'pv-stale-label'));
-  const metaBits = [];
-  if (res.group) metaBits.push('组：' + safeStr(res.group, 120));
-  let src = res.source || opts.sourceDefault || '';
-  if (res.source) src = res.source;
-  const srcLabel = src === 'runtime' ? '运行快照' : src === 'draft' ? '草稿初始顺序' : '来源未知';
-  metaBits.push('来源：' + srcLabel);
-  if (res.strategy_state) metaBits.push('策略状态：' + (res.strategy_state === 'fresh' ? 'fresh（草稿初始计数）' : res.strategy_state === 'snapshot' ? 'snapshot（运行状态副本）' : safeStr(res.strategy_state, 30)));
-  if (res.routing) metaBits.push('路由方式：' + (ROUTING_LABELS[res.routing] || safeStr(res.routing, 30)));
-  if (res.config_revision) metaBits.push('配置修订：' + safeStr(res.config_revision, 48));
-  if (res.side_effects === false) metaBits.push('side_effects:false（无副作用）');
-  else if (res.side_effects === true) metaBits.push('警告：side_effects:true');
-  if (opts.mode) metaBits.push(opts.mode === 'simulate' ? '类型：模拟' : '类型：预览');
-  wrap.appendChild(node('div', metaBits.join(' · '), 'pv-meta'));
-  wrap.appendChild(node('div', opts.mode === 'simulate' ? '模拟不请求模型、不代表健康探测；不写真实事件、缓存、排序状态或配置。' : '预览只读取规划结果：不请求模型、不产生用量、不写事件/缓存/排序状态或配置。', 'pv-notice'));
+  const classifications = Array.isArray(res.classifications) ? res.classifications : [];
+  if (classifications.length) {
+    const sec = previewSection('分类结果');
+    const ul = node('ul');
+    for (const c of classifications) {
+      if (!isObj(c)) continue;
+      const values = [];
+      if (typeof c.intent === 'string') values.push('意图：' + (safeStr(c.intent, 320) || '无匹配'));
+      if (c.effort) values.push('推理：' + safeStr(c.effort, 20));
+      ul.appendChild(node('li', safeStr(c.group, 120) + ' · ' + values.join(' · ')));
+    }
+    sec.appendChild(ul);
+    wrap.appendChild(sec);
+  } else if (mode === 'classify' && res.side_effects === false) {
+    wrap.appendChild(node('div', '本次没有发起分类器请求。分类器只处理符合规则条件且未手填的分类项。', 'pv-notice'));
+  }
   const warnings = Array.isArray(res.warnings) ? res.warnings : [];
   const candidates = Array.isArray(res.candidates) ? res.candidates : [];
   const excluded = Array.isArray(res.excluded) ? res.excluded : [];
@@ -4164,9 +4315,12 @@ function renderPreviewResult(container, res, opts) {
     sec.appendChild(ul);
     wrap.appendChild(sec);
   }
+  if (mode !== 'preview' && matches.length === 0) {
+    wrap.appendChild(node('div', '当前样本没有命中规则，候选顺序按路由组配置生成。', 'pv-notice'));
+  }
   if (unresolved.length) {
     const sec = previewSection('未决意图（尚未确定）');
-    sec.appendChild(node('div', '以下组的意图尚未确定：规则候选顺序依赖手填的模拟分类输出（decisions）或真实分类，不代表分类已完成。', 'pv-empty'));
+    sec.appendChild(node('div', mode === 'classify' ? '这些路由组未取得有效意图。' : '输入样本后可点“用分类器测试”，或在“更多模拟条件”里手填意图。', 'pv-empty'));
     const ul = node('ul', '', 'pv-unresolved');
     for (const u of unresolved) {
       if (!isObj(u)) continue;
@@ -4199,30 +4353,10 @@ function renderPreviewResult(container, res, opts) {
   }
   container.appendChild(wrap);
 }
-function renderPreviewStateInto(resultEl, state, opts) {
+function renderPreviewStateInto(resultEl, state) {
   resetChildren(resultEl);
-  if (state.error) resultEl.appendChild(buildPreviewError(state.error, { staleShown: !!(state.lastValid && (!state.result)) }));
-  const res = state.result;
-  if (res) {
-    const staleShown = state.status === 'dirty' || state.status === 'loading';
-    if (staleShown) {
-      const wrap = node('div', '');
-      wrap.appendChild(node('span', '上次有效结果（草稿已变更或正在刷新，可能已过时；新结果到达后会替换）', 'pv-stale-label'));
-      renderPreviewResult(wrap, res, { mode: opts.modeOf(state), stale: false, sourceDefault: opts.sourceDefault });
-      resultEl.appendChild(wrap);
-    } else {
-      renderPreviewResult(resultEl, res, { mode: opts.modeOf(state), stale: false, sourceDefault: opts.sourceDefault });
-    }
-  } else if (state.error && state.lastValid) {
-    const staleWrap = node('div', '');
-    staleWrap.appendChild(node('span', '上次有效结果（当前请求未成功，可能已过时）', 'pv-stale-label'));
-    renderPreviewResult(staleWrap, state.lastValid, { mode: (state.lastValidMeta && state.lastValidMeta.mode) || state.mode, stale: true, sourceDefault: opts.sourceDefault });
-    resultEl.appendChild(staleWrap);
-  }
-  if (!res && !state.error) {
-    if (state.status === 'loading') resultEl.appendChild(node('p', '正在获取结果…', 'hint'));
-    else resultEl.appendChild(node('p', '尚未获取结果。点击“刷新预览”或“运行模拟”；预览不会请求模型，也不改变路由状态。', 'hint'));
-  }
+  if (state.status === 'error' && state.error) resultEl.appendChild(buildPreviewError(state.error));
+  if (state.status === 'done' && state.result) renderPreviewResult(resultEl, state.result, state.mode);
 }
 
 /* ===================== 编辑器内预览面板 ===================== */
@@ -4230,12 +4364,13 @@ function buildPreviewBlock() {
   const pv = ed.preview;
   const block = advBlock('路由预览与模拟');
   const box = node('div', '', 'pv-box', { dataset: { previewBox: '1' } });
-  box.appendChild(node('div', '预览/模拟只读插件规划结果：不请求模型、不产生用量、不写事件/缓存/排序状态。已保存组使用“运行快照”，未保存草稿使用“草稿初始顺序”；模拟不代表健康探测。', 'pv-notice'));
+  box.appendChild(node('div', '预览随当前编辑内容更新。“用分类器测试”会发送样本给配置的分类器，可能产生用量。', 'pv-notice'));
   const bar = node('div', '', 'pv-toolbar');
   bar.appendChild(node('span', '', 'pv-meta', { dataset: { pvStatus: '1' }, 'aria-live': 'polite', role: 'status' }));
   const btns = node('div', '', 'actions');
   btns.appendChild(btn('刷新预览', '', () => requestEditorPreview('preview'), { disabled: !base.contractOk, dataset: { focusKey: 'pv-refresh' } }));
-  btns.appendChild(btn('运行模拟（不请求模型）', 'primary', () => requestEditorPreview('simulate'), { disabled: !base.contractOk, dataset: { focusKey: 'pv-simulate' } }));
+  btns.appendChild(btn('手动模拟', '', () => requestEditorPreview('simulate'), { disabled: !base.contractOk, dataset: { focusKey: 'pv-simulate' } }));
+  btns.appendChild(btn('用分类器测试', 'primary', () => requestEditorPreview('classify'), { disabled: !base.contractOk, dataset: { focusKey: 'pv-classify' } }));
   bar.appendChild(btns);
   box.appendChild(bar);
   box.appendChild(buildSampleFields(pv, cleanDraftGroup(ed.draft)));
@@ -4247,10 +4382,10 @@ function buildPreviewBlock() {
 }
 function editorPreviewStatusText(pv) {
   if (!ed) return '';
-  if (pv.status === 'loading') return '正在获取' + (pv.mode === 'simulate' ? '模拟' : '预览') + '结果…';
-  if (pv.status === 'done') return (pv.mode === 'simulate' ? '模拟' : '预览') + '完成。';
+  if (pv.status === 'loading') return '正在获取' + previewModeLabel(pv.mode) + '结果…';
+  if (pv.status === 'done') return previewModeLabel(pv.mode) + '完成。';
   if (pv.status === 'error') return '请求未成功：' + (pv.error ? issueSummary(pv.error) : '未知错误');
-  if (pv.status === 'dirty') return '草稿已修改，稍候自动刷新预览…';
+  if (pv.status === 'dirty') return '正在更新预览…';
   return '尚未预览' + (ed.draft.id ? '' : '（请先填写组标识）') + '。';
 }
 function renderEditorPreviewElements(root) {
@@ -4259,7 +4394,7 @@ function renderEditorPreviewElements(root) {
   const statusEl = root.querySelector('[data-pv-status]');
   if (statusEl) statusEl.textContent = editorPreviewStatusText(pv);
   const resEl = root.querySelector('[data-pv-result]');
-  if (resEl) renderPreviewStateInto(resEl, pv, { modeOf: (s) => s.resultMode || (s.lastValidMeta && s.lastValidMeta.mode) || s.mode, sourceDefault: 'draft' });
+  if (resEl) renderPreviewStateInto(resEl, pv);
 }
 function updateEditorPreviewDom() {
   if (!ed) return;
@@ -4280,9 +4415,10 @@ function scheduleEditorPreview() {
   const pv = ed.preview;
   if (pv.timer) { clearTimeout(pv.timer); pv.timer = null; }
   if (!base.contractOk) return;
-  if (ed.advOpen === false) return;
+  if (!ed.advOpen) return;
   if (!String(ed.draft.id || '').trim()) { pv.seq++; if (pv.controller) { try { pv.controller.abort(); } catch (_) {} pv.controller = null; } pv.status = 'idle'; updateEditorPreviewDom(); return; }
-  if (pv.status !== 'dirty' && pv.status !== 'loading') pv.status = 'dirty';
+  if (pv.controller) { pv.controller.abort(); pv.controller = null; pv.seq++; }
+  pv.status = 'dirty'; pv.result = null; pv.error = null;
   updateEditorPreviewDom();
   const myEd = ed, myPv = pv;
   pv.timer = setTimeout(() => {
@@ -4301,19 +4437,16 @@ function requestEditorPreview(kind) {
   if (pv.controller) { try { pv.controller.abort(); } catch (_) {} pv.controller = null; }
   const controller = new AbortController();
   const epoch = ed.epoch, gen = base.generation, seq = ++pv.seq;
-  pv.controller = controller; pv.mode = kind === 'simulate' ? 'simulate' : 'preview';
-  pv.status = 'loading'; pv.error = null;
-  let body = { group: groupRef(id), config: editorWorkingConfig() };
-  if (pv.mode === 'simulate') {
-    const s = buildSampleFromState(pv.sample, cleanDraftGroup(ed.draft), id);
-    if (s.error) { pv.error = new UiError(422, 'invalid_sample', s.error); pv.status = 'error'; pv.controller = null; pv.result = null; updateEditorPreviewDom(); return; }
-    body.sample = s.sample;
-  }
+  pv.controller = controller; pv.mode = kind;
+  pv.status = 'loading'; pv.error = null; pv.result = null;
+  const body = { group: groupRef(id), config: editorWorkingConfig() };
+  const error = addPlanSample(body, pv, id);
+  if (error) { pv.error = new UiError(422, 'invalid_sample', error); pv.status = 'error'; pv.controller = null; pv.result = null; updateEditorPreviewDom(); return; }
   updateEditorPreviewDom();
-  const path = pv.mode === 'simulate' ? 'simulate' : 'preview';
+  const path = pv.mode === 'preview' ? 'preview' : 'simulate';
   scopedRequest(path, { method: 'POST', body, signal: controller.signal }).then((r) => {
     if (!ed || ed.epoch !== epoch || ed.preview !== pv || pv.seq !== seq || base.generation !== gen) return;
-    pv.controller = null; pv.status = 'done'; pv.error = null; pv.result = r.data; pv.resultMode = pv.mode; pv.lastValid = r.data; pv.lastValidMeta = { mode: pv.mode, at: Date.now() };
+    pv.controller = null; pv.status = 'done'; pv.result = r.data;
     updateEditorPreviewDom();
   }).catch((err) => {
     if (!ed || ed.epoch !== epoch || ed.preview !== pv || pv.seq !== seq || base.generation !== gen) return;
@@ -4336,7 +4469,7 @@ function openCardPreview(groupId) {
   closeCardPreview();
   cardPv = { groupId, groupRef: groupRef(groupId), state: makePreviewState(), closed: false };
   $('preview-title').textContent = '预览路由 · ' + groupRef(groupId);
-  $('preview-subtitle').textContent = refDisplayText(groupRef(groupId)) + ' · 已保存配置（运行快照）· 不请求模型、不代表健康探测';
+  $('preview-subtitle').textContent = refDisplayText(groupRef(groupId));
   rebuildCardPreviewBody();
   const dlg = $('preview-dialog');
   if (!dlg.open) dlg.showModal();
@@ -4346,12 +4479,13 @@ function rebuildCardPreviewBody() {
   const body = $('card-preview-body');
   if (!body || !cardPv) return;
   resetChildren(body);
-  body.appendChild(node('div', '卡片预览使用当前运行配置（运行快照）。预览与模拟均不请求模型、不写事件/缓存/排序状态，也不代表健康探测；样例不会进入常规记录。', 'pv-notice'));
+  body.appendChild(node('div', '“用分类器测试”会发送样本给配置的分类器，可能产生用量。', 'pv-notice'));
   const bar = node('div', '', 'pv-toolbar');
   bar.appendChild(node('span', '', 'pv-meta', { dataset: { cardPvStatus: '1' }, 'aria-live': 'polite', role: 'status' }));
   const btns = node('div', '', 'actions');
   btns.appendChild(btn('刷新预览', '', () => requestCardPreview('preview')));
-  btns.appendChild(btn('运行模拟（不请求模型）', 'primary', () => requestCardPreview('simulate')));
+  btns.appendChild(btn('手动模拟', '', () => requestCardPreview('simulate')));
+  btns.appendChild(btn('用分类器测试', 'primary', () => requestCardPreview('classify')));
   bar.appendChild(btns);
   body.appendChild(bar);
   body.appendChild(buildSampleFields(cardPv.state, null));
@@ -4360,8 +4494,8 @@ function rebuildCardPreviewBody() {
   renderCardPreviewElements();
 }
 function cardPreviewStatusText(pv) {
-  if (pv.status === 'loading') return '正在获取' + (pv.mode === 'simulate' ? '模拟' : '预览') + '结果…';
-  if (pv.status === 'done') return (pv.mode === 'simulate' ? '模拟' : '预览') + '完成。';
+  if (pv.status === 'loading') return '正在获取' + previewModeLabel(pv.mode) + '结果…';
+  if (pv.status === 'done') return previewModeLabel(pv.mode) + '完成。';
   if (pv.status === 'error') return '请求未成功：' + (pv.error ? issueSummary(pv.error) : '未知错误');
   return '尚未获取结果。';
 }
@@ -4371,7 +4505,7 @@ function renderCardPreviewElements() {
   const st = body.querySelector('[data-card-pv-status]');
   if (st) st.textContent = cardPreviewStatusText(cardPv.state);
   const resEl = body.querySelector('[data-card-pv-result]');
-  if (resEl) renderPreviewStateInto(resEl, cardPv.state, { modeOf: (s) => s.resultMode || (s.lastValidMeta && s.lastValidMeta.mode) || s.mode, sourceDefault: 'runtime' });
+  if (resEl) renderPreviewStateInto(resEl, cardPv.state);
 }
 function requestCardPreview(kind) {
   if (!cardPv) return;
@@ -4381,18 +4515,15 @@ function requestCardPreview(kind) {
   if (pv.controller) { try { pv.controller.abort(); } catch (_) {} pv.controller = null; }
   const controller = new AbortController();
   const seq = ++pv.seq;
-  pv.controller = controller; pv.mode = kind === 'simulate' ? 'simulate' : 'preview';
-  pv.status = 'loading'; pv.error = null;
+  pv.controller = controller; pv.mode = kind;
+  pv.status = 'loading'; pv.error = null; pv.result = null;
   const body = { group: ctx.groupRef };
-  if (pv.mode === 'simulate') {
-    const s = buildSampleFromState(pv.sample, null, ctx.groupId);
-    if (s.error) { pv.error = new UiError(422, 'invalid_sample', s.error); pv.status = 'error'; pv.controller = null; pv.result = null; renderCardPreviewElements(); return; }
-    body.sample = s.sample;
-  }
+  const error = addPlanSample(body, pv, ctx.groupId);
+  if (error) { pv.error = new UiError(422, 'invalid_sample', error); pv.status = 'error'; pv.controller = null; pv.result = null; renderCardPreviewElements(); return; }
   renderCardPreviewElements();
-  scopedRequest(pv.mode === 'simulate' ? 'simulate' : 'preview', { method: 'POST', body, signal: controller.signal }).then((r) => {
+  scopedRequest(pv.mode === 'preview' ? 'preview' : 'simulate', { method: 'POST', body, signal: controller.signal }).then((r) => {
     if (!cardPv || cardPv !== ctx || pv.seq !== seq || base.generation !== gen) return;
-    pv.controller = null; pv.status = 'done'; pv.error = null; pv.result = r.data; pv.resultMode = pv.mode; pv.lastValid = r.data; pv.lastValidMeta = { mode: pv.mode, at: Date.now() };
+    pv.controller = null; pv.status = 'done'; pv.result = r.data;
     renderCardPreviewElements();
   }).catch((err) => {
     if (!cardPv || cardPv !== ctx || pv.seq !== seq || base.generation !== gen) return;
@@ -4509,33 +4640,15 @@ function meaningfulValue(v) {
   if (isObj(v) && !Object.keys(v).length) return false;
   return true;
 }
-async function mapSharedRef(ref, mapped, notes) {
-  if (Object.prototype.hasOwnProperty.call(mapped, ref)) return mapped[ref];
-  if (typeof ref !== 'string' || !ref.trim()) throw new UiError(422, 'bad_share', '分享内容包含无效的模型引用。');
+function missingImportRef(ref) {
+  if (typeof ref !== 'string' || !ref.trim()) return '';
   const r = ref.trim();
-  if (r.startsWith('group/')) {
-    const gid = normalizeGroupId(r);
-    if (!(base.config.groups || []).some((g) => isObj(g) && g.id === gid)) throw new UiError(422, 'missing_group', '缺少子组 ' + r + '，请先导入该子组。');
-    mapped[ref] = r;
-    return r;
-  }
-  const entityIds = entityModels().map((m) => m.id);
-  const candidates = [r];
-  if (r.includes('/')) candidates.push(r.slice(r.indexOf('/') + 1));
-  let model = candidates.find((x) => entityIds.includes(x));
-  if (!model) {
-    const answer = window.prompt('找不到模型 ' + r + '。请输入对应的 CPA 模型名（可填 group/<id> 引用已创建的子组）；取消将中止导入。', candidates[candidates.length - 1]);
-    if (answer === null) throw new UiError(400, 'cancelled', '已取消导入。');
-    model = answer.trim();
-    if (!model) throw new UiError(400, 'cancelled', '模型名不能为空，已取消导入。');
-    if (model.startsWith('group/')) {
-      const gid = normalizeGroupId(model);
-      if (!(base.config.groups || []).some((g) => isObj(g) && g.id === gid)) throw new UiError(422, 'missing_group', '找不到路由组 ' + model + '，请先导入该子组。');
-    }
-  }
-  if (model !== r) notes.push('模型引用 ' + r + ' 将映射为 ' + model + '。');
-  mapped[ref] = model;
-  return model;
+  if (isGroupRefString(r)) return configGroupById(normalizeGroupId(r)) ? '' : '缺少路由组';
+  return catalogAvailable() && !catalogEntityModel(r) ? '缺少模型' : '';
+}
+function importedRefProblem(ref, memberOnly) {
+  if (!ed || ed.source !== 'import') return '';
+  return missingImportRef(ref) || (memberOnly && typeof ref === 'string' && ref.trim() && !collectionHasRef(ed.draft.members, ref.trim()) ? '不在组成员中' : '');
 }
 async function analyzeShared(raw) {
   const text = String(raw || '').trim();
@@ -4551,7 +4664,8 @@ async function analyzeShared(raw) {
   }
   if (!isObj(share) || share.magpie !== 'routing-group' || share.version !== 1 || !isObj(share.group)) throw new UiError(422, 'bad_share', '只支持 Magpie routing-group 第 1 版分享格式。');
   const source = share.group;
-  if (!Array.isArray(source.members)) throw new UiError(422, 'bad_share', '分享内容没有成员。');
+  if (source.members !== undefined && !Array.isArray(source.members)) throw new UiError(422, 'bad_share', '分享内容的成员列表格式无效。');
+  if (source.rules !== undefined && !Array.isArray(source.rules)) throw new UiError(422, 'bad_share', '分享内容的规则列表格式无效。');
   const dropped = [], notes = [];
   const supportedGroupKeys = ['id', 'name', 'members', 'routing', 'pick', 'weights', 'off', 'classifier', 'classifierMore', 'classifyPrompt', 'rules'];
   for (const k of Object.keys(source)) {
@@ -4563,19 +4677,29 @@ async function analyzeShared(raw) {
     dropped.push('路由方式 "' + safeStr(String(routing), 40) + '" 不受支持，将替换为“顺序优先（order）”（影响：原策略的自动/其他行为不会保留）。');
     routing = 'order';
   }
-  const mapped = {};
+  const mapped = new Map();
+  const mappedRefs = [];
+  const entityIds = new Set(entityModels().map((m) => m.id));
+  const mapRef = (ref) => {
+    if (typeof ref !== 'string' || !ref.trim()) return ref;
+    const r = ref.trim();
+    if (mapped.has(r)) return mapped.get(r);
+    // Preserve the original ref if CPA cannot map it. The draft (not the
+    // importer) is where the user chooses a replacement.
+    const slash = r.indexOf('/');
+    const suffix = slash < 0 ? r : r.slice(slash + 1);
+    const model = !isGroupRefString(r) && !entityIds.has(r) && entityIds.has(suffix) ? suffix : r;
+    if (model !== r) notes.push('模型引用 ' + r + ' 将映射为 ' + model + '。');
+    mapped.set(r, model); mappedRefs.push({from:r, to:model});
+    return model;
+  };
   const mappedMembers = [];
-  const sourceMembers = source.members.slice(0, 200);
-  if (source.members.length > 200) dropped.push('成员超过 200 项，仅前 200 项参与导入，其余丢弃。');
-  for (const item of sourceMembers) {
-    if (typeof item !== 'string') { dropped.push('成员项 ' + safeStr(JSON.stringify(item), 80) + ' 不是字符串引用，将跳过（影响：该成员不导入）。'); continue; }
-    const ref = item.trim(); if (!ref) continue;
-    if (ref.startsWith('group/')) {
-      const gid = normalizeGroupId(ref);
-      if (!(base.config.groups || []).some((g) => isObj(g) && g.id === gid)) throw new UiError(422, 'missing_group', '缺少子组 ' + ref + '，请先导入该子组。');
-      mapped[ref] = ref; mappedMembers.push(ref); continue;
-    }
-    const model = await mapSharedRef(ref, mapped, notes);
+  const sourceMembers = source.members || [];
+  if (sourceMembers.length > 200) dropped.push('成员超过 200 项，仅前 200 项参与导入，其余丢弃。');
+  for (const item of sourceMembers.slice(0, 200)) {
+    if (typeof item !== 'string' || !item.trim()) { dropped.push('成员项 ' + safeStr(JSON.stringify(item), 80) + ' 不是有效引用，将跳过。'); continue; }
+    const ref = item.trim();
+    const model = mapRef(ref);
     const wRaw = source.weights && isObj(source.weights) ? source.weights[ref] : undefined;
     let weight;
     if (wRaw !== undefined && wRaw !== null) {
@@ -4586,47 +4710,30 @@ async function analyzeShared(raw) {
     if (weight !== undefined || disabled) mappedMembers.push({ model, ...(weight !== undefined ? { weight } : {}), ...(disabled ? { disabled: true } : {}) });
     else mappedMembers.push(model);
   }
-  if (!mappedMembers.length) throw new UiError(422, 'bad_share', '路由组没有可导入的成员。');
-  const memberRefs = new Set(mappedMembers.map((m) => (typeof m === 'string' ? m : m.model)));
+  if (!mappedMembers.length) notes.push('分享中没有可导入的显式成员，请在新建页添加。');
   let baseId = String(source.id || 'imported').replace(/[^A-Za-z0-9._-]/g, '-').replace(/^-+|-+$/g, '') || 'imported';
   const existing = new Set((base.config.groups || []).filter(isObj).map((g) => g.id));
   let id = baseId, n = 2;
   while (existing.has(id)) id = baseId + '-' + n++;
   if (id !== baseId) notes.push('新组标识 ' + baseId + ' 已存在，将使用 ' + id + '。');
-  const rules = [];
-  const srcRules = Array.isArray(source.rules) ? source.rules : [];
-  srcRules.forEach((rule, ri) => {
-    if (!isObj(rule)) { dropped.push('规则 #' + (ri + 1) + ' 格式无效，整条丢弃。'); return; }
-    const unsupported = Object.keys(rule).filter((k) => !['intent', 'use', 'more'].includes(k) && meaningfulValue(rule[k]));
-    const label = safeStr(rule.intent || rule.use || ('#' + (ri + 1)), 40);
-    if (unsupported.length) { dropped.push('规则“' + label + '”包含不支持的字段 ' + unsupported.join('、') + '，整条规则将丢弃（影响：该意图/条件不再生效）。'); return; }
-    if (typeof rule.intent !== 'string' || !rule.intent.trim()) { dropped.push('规则“' + label + '”缺少 intent，整条规则将丢弃。'); return; }
-    if (typeof rule.use !== 'string' || !mapped[rule.use.trim()]) { dropped.push('规则“' + label + '”的优先目标未映射，整条规则将丢弃（影响：该意图命中时不会优先使用对应成员）。'); return; }
-    const moreIn = Array.isArray(rule.more) ? rule.more : [];
-    if (moreIn.some((x) => typeof x !== 'string' || !mapped[x.trim()])) { dropped.push('规则“' + label + '”的后备成员未映射，整条规则将丢弃。'); return; }
-    const out = { intent: rule.intent.trim(), use: mapped[rule.use.trim()] };
-    if (moreIn.length) out.more = moreIn.map((x) => mapped[x.trim()]);
-    rules.push(out);
+  const rules = (source.rules || []).map((rule, ri) => {
+    if (!isObj(rule)) throw new UiError(422, 'bad_share', '规则 #' + (ri + 1) + ' 格式无效，应为对象。');
+    const out = clone(rule);
+    if (typeof out.use === 'string') out.use = mapRef(out.use);
+    if (Array.isArray(out.more)) out.more = out.more.map(mapRef);
+    const unsupported = Object.keys(out).filter((k) => !RULE_KNOWN_FIELDS.includes(k));
+    if (unsupported.length) notes.push('规则 #' + (ri + 1) + ' 含不支持的字段 ' + unsupported.join('、') + '，草稿会保留原值，请在保存前处理。');
+    return out;
   });
-  let classifier = '', classifierMore = [];
-  if (rules.length) {
-    if (typeof source.classifier !== 'string' || !source.classifier.trim()) throw new UiError(422, 'missing_classifier', '意图规则缺少分类模型，无法导入；请修正分享内容或取消。');
-    classifier = await mapSharedRef(source.classifier.trim(), mapped, notes);
-    const moreCls = Array.isArray(source.classifierMore) ? source.classifierMore : [];
-    for (const c of moreCls) { if (typeof c === 'string' && c.trim()) classifierMore.push(await mapSharedRef(c.trim(), mapped, notes)); }
-  }
   const group = { id, name: typeof source.name === 'string' && source.name.trim() ? source.name.trim() : id, routing, members: mappedMembers };
-  if (rules.length) {
-    group.rules = rules; group.classifier = classifier;
-    if (classifierMore.length) group.classifierMore = classifierMore;
-    if (typeof source.classifyPrompt === 'string' && source.classifyPrompt.trim()) group.classifyPrompt = source.classifyPrompt;
-  }
-  if (typeof source.pick === 'string' && source.pick.trim()) {
-    const pick = mapped[source.pick.trim()] || (source.pick.trim().startsWith('group/') ? source.pick.trim() : '');
-    if (pick && memberRefs.has(pick)) group.pick = pick; else dropped.push('手动目标 ' + safeStr(source.pick, 60) + ' 无法映射为导入后的成员，将忽略（影响：手动组使用默认首个可用成员）。');
-  }
-  if (routing === 'manual' && !group.pick) notes.push('导入后的手动组没有显式 pick，将显示并使用首个可用成员作为默认。');
-  return { group, dropped, notes };
+  if (rules.length) group.rules = rules;
+  if (typeof source.classifier === 'string' && source.classifier.trim()) group.classifier = mapRef(source.classifier);
+  if (Array.isArray(source.classifierMore)) group.classifierMore = source.classifierMore.map(mapRef);
+  if (typeof source.classifyPrompt === 'string' && source.classifyPrompt.trim()) group.classifyPrompt = source.classifyPrompt;
+  if (typeof source.pick === 'string' && source.pick.trim()) group.pick = mapRef(source.pick);
+  if (routing === 'manual' && !group.pick) notes.push('手动组没有显式 pick，请选择手动目标或使用默认首个可用成员。');
+  const missing = [...new Set(mappedRefs.map((x) => x.to))].filter((ref) => missingImportRef(ref));
+  return { group, dropped, notes, missing, mappedRefs };
 }
 function renderImportPreview() {
   const root = $('import-preview');
@@ -4638,9 +4745,22 @@ function renderImportPreview() {
   box.appendChild(node('h3', '将创建 group/' + p.group.id + '（' + (p.group.name || p.group.id) + '）'));
   box.appendChild(node('div', '路由方式：' + (ROUTING_LABELS[p.group.routing] || p.group.routing) + ' · 成员 ' + p.group.members.length + ' 项' + (p.group.rules ? ' · 规则 ' + p.group.rules.length + ' 条' : '') + (p.group.classifier ? ' · 分类器 ' + refDisplayText(p.group.classifier) : ''), 'hint'));
   const mLines = p.group.members.map((m) => '· ' + (typeof m === 'string' ? refDisplayText(m) : refDisplayText(m.model) + (m.weight !== undefined ? '（权重 ' + m.weight + '）' : '') + (m.disabled ? '（停用）' : '')));
-  box.appendChild(node('div', '成员：' + mLines.join('  '), 'hint'));
+  box.appendChild(node('div', '成员：' + (mLines.join('  ') || '无'), 'hint'));
+  if (p.group.rules) {
+    const lines = p.group.rules.map((r, i) => '#' + (i + 1) + ' ' + (r.intent || r.where ? '条件' : r.pause ? '暂停' : r.tokens ? 'Token' : '其他条件') + ' → ' + ruleChainOf(r).map(refDisplayText).join(' / '));
+    box.appendChild(node('div', '规则：' + lines.join('  '), 'hint'));
+  }
+  if (p.group.classifier) box.appendChild(node('div', '主分类器：' + refDisplayText(p.group.classifier), 'hint'));
+  if (p.group.classifierMore) box.appendChild(node('div', '后备分类器：' + p.group.classifierMore.map(refDisplayText).join('  '), 'hint'));
+  if (p.mappedRefs.some((x) => x.from !== x.to)) box.appendChild(node('div', '自动映射：' + p.mappedRefs.filter((x) => x.from !== x.to).map((x) => x.from + ' → ' + x.to).join('  '), 'hint'));
+  if (p.missing.length) {
+    box.appendChild(node('div', '当前 CPA 缺少 ' + p.missing.length + ' 个模型或路由组。原引用和规则会保留，请在新建页处理标红的位置。', 'notice warn'));
+    const list = node('ul', '', 'drop-list');
+    for (const ref of p.missing) list.appendChild(node('li', ref));
+    box.appendChild(list);
+  }
   if (p.notes.length) {
-    box.appendChild(node('div', '映射说明：', 'field-label'));
+    box.appendChild(node('div', '导入说明：', 'field-label'));
     const ulN = node('ul', '', 'drop-list');
     for (const s of p.notes) ulN.appendChild(node('li', s));
     box.appendChild(ulN);
@@ -4653,7 +4773,7 @@ function renderImportPreview() {
   } else {
     box.appendChild(node('div', '没有需要丢弃的字段或规则。', 'hint'));
   }
-  box.appendChild(node('div', '确认后才会调用校验与保存（带 If-Match）；取消不会写入任何配置。', 'hint'));
+  box.appendChild(node('div', '进入新建页不会写入配置；完成检查后，请在新建页保存。', 'hint'));
   root.appendChild(box);
   btn.classList.remove('hidden');
 }
@@ -4667,7 +4787,6 @@ function openImportDialog(raw, autoPreview) {
   if (!secret) { setStatus('请先连接 CPA 管理接口。', 'error'); return; }
   if (!base.contractOk) { setStatus('当前插件为只读旧运行件，无法导入保存。', 'warn'); return; }
   if (!base.generation) { setStatus('插件管理接口不可用（未取得插件代次），无法导入。', 'error'); return; }
-  importState.raw = '';
   resetImportPreview();
   $('import-text').value = raw || '';
   const dlg = $('import-dialog');
@@ -4679,10 +4798,10 @@ async function runImportPreview() {
   if (importState.busy) return;
   resetImportPreview();
   const raw = $('import-text').value;
-  importState.raw = raw;
   if (!raw.trim()) { setFormError('import-error', '请粘贴分享文本或链接。'); return; }
   importState.busy = true;
   $('import-preview-btn').disabled = true;
+  $('import-text').readOnly = true;
   $('import-preview-btn').textContent = '正在分析…';
   try {
     const p = await analyzeShared(raw);
@@ -4693,26 +4812,17 @@ async function runImportPreview() {
   } finally {
     importState.busy = false;
     $('import-preview-btn').disabled = false;
+    $('import-text').readOnly = false;
     $('import-preview-btn').textContent = '预览导入';
   }
 }
-async function confirmImport() {
-  if (!importState.preview || saving) return;
-  if (!guardWritable()) return;
+function confirmImport() {
+  if (!importState.preview || saving || !guardWritable()) return;
   if (ed && isEditorDirty()) { setFormError('import-error', '当前有未保存的编辑草稿，请先保存或关闭编辑器后再导入。'); return; }
-  const group = cleanDraftGroup(clone(importState.preview.group));
-  const next = clone(base.config.groups || []);
-  next.push(group);
-  const ok = await commitConfig(next, { successMessage: '已导入并保存 group/' + group.id + '。' });
-  if (ok) {
-    const dlg = $('import-dialog');
-    if (dlg.open) dlg.close();
-    importState.preview = null;
-    resetImportPreview();
-    const mkt = $('market-dialog'); if (mkt.open) mkt.close();
-  } else {
-    if (!saving) setFormError('import-error', '导入未保存：请查看页面顶部错误 / 冲突提示。预览仍保留，可在处理冲突后重新确认或取消。');
-  }
+  const group = importState.preview.group;
+  $('import-dialog').close();
+  resetImportPreview();
+  openEditor('new', { prefill: group, source: 'import' });
 }
 
 /* ===================== 市场与最近路由 ===================== */

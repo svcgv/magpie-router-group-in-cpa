@@ -424,6 +424,9 @@ func TestEventsAndGalleryKeepLegacyContract(t *testing.T) {
 	if uiRes.Status != 200 || uiRes.Headers.Get("Content-Type") != "text/html; charset=utf-8" || len(uiRes.Body) == 0 {
 		t.Fatalf("ui status=%d type=%q len=%d", uiRes.Status, uiRes.Headers.Get("Content-Type"), len(uiRes.Body))
 	}
+	if csp := uiRes.Headers.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'self'") {
+		t.Fatalf("ui Content-Security-Policy = %q, want same-origin iframe embedding", csp)
+	}
 
 	routes := managementRoutes()
 	if len(routes) != 7 {
