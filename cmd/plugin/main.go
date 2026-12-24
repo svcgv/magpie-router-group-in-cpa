@@ -103,7 +103,7 @@ func registrationResult() *wire.Result {
 	return &wire.Result{Data: map[string]any{
 		"schema_version": pluginabi.SchemaVersion,
 		"metadata": pluginapi.Metadata{
-			Name: pluginID, Version: "0.1.1", Author: "svcgv",
+			Name: pluginID, Version: "0.1.2", Author: "svcgv",
 			GitHubRepository: "https://github.com/svcgv/magpie-router-group-in-cpa",
 		},
 		"capabilities": map[string]any{
