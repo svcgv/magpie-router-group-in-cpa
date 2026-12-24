@@ -178,12 +178,16 @@ func isCandidateUnavailable(err error) bool {
 		return false
 	}
 	switch strings.ToLower(routeErrorCode(err)) {
-	case "account_unavailable", "no_available_account", "no_auth_available", "auth_not_found", "credential_unavailable", "credential_not_found", "account_not_found", "invalid_auth_id":
+	case "account_unavailable", "no_available_account", "no_auth_available", "auth_not_found", "credential_unavailable", "credential_not_found", "account_not_found", "invalid_auth_id", "daily_credit_limit":
 		return true
 	}
-	s := strings.ToLower(err.Error())
+	return candidateUnavailableString(err.Error())
+}
+
+func candidateUnavailableString(s string) bool {
+	s = strings.ToLower(s)
 	for _, phrase := range []string{
-		"no available account", "no available auth", "no auth available",
+		"daily_credit_limit", "no available account", "no available auth", "no auth available",
 		"auth not found", "account unavailable", "account not found",
 		"credential not found", "credential unavailable", "invalid auth id", "pinned auth",
 	} {
@@ -642,10 +646,10 @@ type streamOutcome struct {
 }
 
 func retryableReadError(err error, text string) bool {
-	if err != nil && retryable(err) {
+	if err != nil && (retryable(err) || isCandidateUnavailable(err)) {
 		return true
 	}
-	if strings.TrimSpace(text) != "" && retryableString(text) {
+	if strings.TrimSpace(text) != "" && (retryableString(text) || candidateUnavailableString(text)) {
 		return true
 	}
 	return false

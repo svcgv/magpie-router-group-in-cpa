@@ -65,6 +65,48 @@ func TestStreamPreContentRetryableErrorFallsBackBeforeEmit(t *testing.T) {
 	}
 }
 
+func TestStreamDailyCreditLimitFallsBackBeforeEmit(t *testing.T) {
+	isolatePluginState(t)
+	snap := mustSnapshot(t, strings.Join([]string{
+		"enabled: true",
+		"groups:",
+		"  - id: main",
+		"    routing: order",
+		"    members: [a, b]",
+	}, "\n"))
+	h := &fakeHost{
+		downCloseCh: make(chan closeCall, 4),
+		streamScripts: []streamScript{
+			{Status: 200, Chunks: []pluginapi.HostModelStreamReadResponse{{
+				Error: "host_call_failed: daily_credit_limit: 账号今日积分额度已用完或正在核对扣费",
+				Done:  true,
+			}}},
+			{Status: 200, Chunks: []pluginapi.HostModelStreamReadResponse{
+				jsonChunk(`data: {"choices":[{"delta":{"content":"official"}}]}` + "\n\n"),
+			}},
+		},
+	}
+	req := testExecRequest("group/main", `{"messages":[{"role":"user","content":"hi"}]}`, nil, nil)
+	if err := startStream(h, snap, req); err != nil {
+		t.Fatalf("startStream: %v", err)
+	}
+	if cc := waitDownClose(t, h); cc.Error != "" || cc.Detail != nil {
+		t.Fatalf("unexpected downstream error: %+v", cc)
+	}
+	opened := h.streamOpenedSnapshot()
+	if len(opened) != 2 || opened[0].Model != "a" || opened[1].Model != "b" {
+		t.Fatalf("stream opens=%+v", opened)
+	}
+	emits := h.emitsSnapshot()
+	if len(emits) != 1 || !strings.Contains(string(emits[0].Payload), "official") {
+		t.Fatalf("emits=%+v", emits)
+	}
+	ev := recentEvents()[0]
+	if ev.Status != "success" || ev.Model != "b" || !ev.Fallback {
+		t.Fatalf("event=%+v", ev)
+	}
+}
+
 func TestStreamPostContentErrorDoesNotRetry(t *testing.T) {
 	isolatePluginState(t)
 	snap := mustSnapshot(t, strings.Join([]string{

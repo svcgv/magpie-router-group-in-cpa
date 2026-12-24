@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,39 @@ func TestAccountUnavailableCandidateSkipsWithoutUnbinding(t *testing.T) {
 	calls := h.execCallsSnapshot()
 	if len(calls) != 2 || calls[0].Model != "a" || calls[0].AuthID != "id-a" || calls[1].Model != "b" || calls[1].AuthID != "id-b" {
 		t.Fatalf("candidate unavailable fallback=%+v", calls)
+	}
+}
+
+func TestDailyCreditLimitHostErrorFallsBack(t *testing.T) {
+	isolatePluginState(t)
+	snap := mustSnapshot(t, strings.Join([]string{
+		"enabled: true",
+		"groups:",
+		"  - id: main",
+		"    routing: order",
+		"    members: [a, b]",
+	}, "\n"))
+	h := &fakeHost{
+		answers: map[string]string{"b": "official"},
+		errors: map[string]error{
+			"a": errors.New("host_call_failed: daily_credit_limit: 账号今日积分额度已用完或正在核对扣费"),
+		},
+	}
+	req := testExecRequest("group/main", `{"messages":[{"role":"user","content":"hi"}]}`, nil, nil)
+	resp, err := executeNonStream(h, snap, req)
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if !strings.Contains(string(resp.Payload), "official") {
+		t.Fatalf("payload=%s", resp.Payload)
+	}
+	calls := h.execCallsSnapshot()
+	if len(calls) != 2 || calls[0].Model != "a" || calls[1].Model != "b" {
+		t.Fatalf("quota-exhausted candidate fallback=%+v", calls)
+	}
+	ev := recentEvents()[0]
+	if ev.Status != "success" || ev.Model != "b" || !ev.Fallback {
+		t.Fatalf("event=%+v", ev)
 	}
 }
 
