@@ -21,6 +21,7 @@
 
 - 本地构建：运行 `make build`，生成 `dist/magpie-router-group.dylib`（macOS）或 `dist/magpie-router-group.so`（Linux），将动态库放入 CPA 插件目录，并在 CPA 配置中启用插件。
 - **默认打包（Linux amd64）**：运行 `make package`（等价 `make package-linux-amd64`），输出 `dist/magpie-router-group_<version>_linux_amd64.zip`（zip 根目录仅含 `magpie-router-group.so`）与同名 `.sha256` 校验文件。交叉编译需要 zig：设置 `ZIG=/path/to/zig`，或确保 `PATH` 中有 `zig`，或使用同级 `../cpa-plugin/tools/zig/zig`。其他目标可用 `PKG_GOOS=linux PKG_GOARCH=arm64 make package` 覆盖。
+- **升级版本并打包**：运行 `scripts/release.sh` 自动把补丁版本号加一并打包，或运行 `scripts/release.sh 0.1.1` 指定版本。脚本更新 `cmd/plugin/main.go` 中的插件版本，执行测试、`go vet`、构建和默认 Linux amd64 打包，并校验 zip 根条目、ELF 架构与 SHA-256；版本改动留给人工审阅后提交。
 - Windows 使用 `go build -buildmode=c-shared -o dist/magpie-router-group.dll ./cmd/plugin`，需要相应的 CGO 工具链。
 
 ```yaml
